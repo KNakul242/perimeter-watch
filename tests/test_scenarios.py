@@ -75,3 +75,28 @@ def test_app_switches_scenarios_without_mixing(monkeypatch):
     at.sidebar.selectbox(key="scenario").set_value("default").run(timeout=60)
     recs = [m.value for m in at.markdown if m.value.startswith("**Recommended:**")]
     assert len(recs) == 9
+
+
+def test_real_clip_never_falls_back_to_default_saved_answers(monkeypatch):
+    # Audit finding A: when every provider fails, the fallback must use the CURRENT scenario's
+    # saved answers (none for the real clip), never the default scenario's.
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    at = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    at.sidebar.selectbox(key="scenario").set_value("real_clip").run(timeout=60)
+    at.text_input[0].set_value(agent.SUGGESTED_QUESTIONS[0])  # a default saved question
+    at.button[-1].click().run(timeout=60)
+    shown = " ".join(m.value for m in at.markdown)
+    saved = agent.load_cache()[agent.cache_key(agent.SUGGESTED_QUESTIONS[0])]["text"]
+    assert saved not in shown and "No saved answer exists" in shown
+
+
+def test_thumbnails_follow_each_frames_image_field():
+    # Audit finding B: map frame id -> image by the frame's own "image" field, not file order.
+    import json
+
+    rows = [json.loads(line) for line in REAL.frames.read_text().splitlines()]
+    images = REAL.frame_images()
+    assert images == {r["frame_id"]: REAL.images_dir / r["image"] for r in rows}
+    assert all(p.exists() for p in images.values())
+    assert paths.default_scenario().frame_images() == {}

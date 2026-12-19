@@ -54,6 +54,20 @@ End-to-end browser check (needs `pip install playwright==1.65.3 && playwright in
 Thresholds are pre-registered in `evals/thresholds.toml`; results land in `evals/results/`.
 Secrets: `CEREBRAS_API_KEY` (primary) and `GROQ_API_KEY` (fallback) in `.env` locally and in the app's secrets on Streamlit Cloud. The agent tries Cerebras, then Groq, then shows a saved answer (D70).
 
+## Real clip scenario
+
+A second scenario (sidebar: "Real clip (video)") runs a real drone clip through the same pipeline
+(D73): 19 frames sampled at 1 fps, captioned with a zone per frame by a local vision model, then
+the unchanged extractor, tables and rules. Telemetry is synthetic and the zone is inferred from
+the image as a stand-in for GPS + geofence; there is no ground truth and no scores are claimed.
+Source and licence: `data/real_clip/SOURCE.md`. To regenerate:
+
+```bash
+ollama pull llava-llama3:8b
+.venv/bin/python adapters/caption_images.py data/real_clip 2026-12-20T14:00:00
+.venv/bin/python -m perimeter_watch.extract --subset all --scenario real_clip
+```
+
 ## Data
 
 - `data/scenario/input/`: frames, telemetry (separate streams) and the vehicle allowlist. The only scenario data the pipeline reads; a test enforces this.
