@@ -1,0 +1,459 @@
+{
+ "model": "qwen/qwen3.8-27b",
+ "queries": 15,
+ "answer_accuracy": 0.8,
+ "cited_frames_f1": 0.724,
+ "latency_s_p50": 31.5,
+ "thresholds": {
+  "answer_accuracy_min": 0.75,
+  "cited_frames_f1_min": 0.8,
+  "answer_accurate_min_f1": 0.5
+ },
+ "summary": "The patrol (2026-12-18 into 12-19) logged a critical smoke/fire event at the back perimeter (12:42, [frame 18]), an unknown white Ram ProMaster at the garage (12:24, [frame 15]), a red Corolla obstructing the main gate (14:14, [frame 32]), two drone-safety warnings (low altitude 15:07 [frame 40] and low battery 00:35 [frames 128\u2013131]), and an unresolved night loitering incident by a person in a red hoodie at the main gate (00:01\u201300:53, [frames 119, 123, 130]).",
+ "rows": [
+  {
+   "question": "What happened between 12:00 and 12:30?",
+   "expected": [
+    10,
+    12,
+    15
+   ],
+   "cited": [
+    10,
+    12,
+    15
+   ],
+   "dropped": [],
+   "f1": 1.0,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "frames_between",
+     "args": {
+      "end": "12:30",
+      "start": "12:00"
+     }
+    },
+    {
+     "tool": "list_alerts",
+     "args": {
+      "end": "12:30",
+      "start": "12:00"
+     }
+    }
+   ],
+   "seconds": 1.1,
+   "answer": "Between 12:00 and 12:30 the footage shows a grey Honda Civic and a blue Ford F-150 parked by the garage [frame 10], the blue F-150 later seen near the main gate [frame 12], and a white Ram ProMaster van appearing at the garage [frame 15]. The van triggered an unknown_vehicle_garage warning at 12:24 (closed 12:52). No other alerts fired in this window."
+  },
+  {
+   "question": "Show all truck events",
+   "expected": [
+    10,
+    12,
+    17,
+    21,
+    47,
+    49
+   ],
+   "cited": [
+    10,
+    12,
+    17,
+    21,
+    47,
+    49
+   ],
+   "dropped": [],
+   "f1": 1.0,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "truck"
+     }
+    }
+   ],
+   "seconds": 1.1,
+   "answer": "Truck sightings on 2026-12-18:\n\n- [frame 10] 12:00 garage \u2014 Blue Ford F150 (new) alongside a grey Honda Civic.\n- [frame 12] 12:06 main_gate \u2014 Blue Ford F-150 (matched).\n- [frame 17] 12:36 main_gate \u2014 Blue Ford F150 (matched); alerts: repeat_entry (info), daily_count (info).\n- [frame 21] 13:00 main_gate \u2014 Blue pickup, make/model unreadable (new).\n- [frame 47] 16:00 back_perimeter \u2014 Black Nissan Frontier (new).\n- [frame 49] 16:14 back_perimeter \u2014 Black Nissan Frontier (matched)."
+  },
+  {
+   "question": "When was the white van seen?",
+   "expected": [
+    15
+   ],
+   "cited": [
+    15
+   ],
+   "dropped": [],
+   "f1": 1.0,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "white van"
+     }
+    }
+   ],
+   "seconds": 0.7,
+   "answer": "The white van (a Ram ProMaster) was seen at 12:24 in the garage [frame 15], where it triggered an unknown_vehicle_garage warning."
+  },
+  {
+   "question": "When did the smoke appear?",
+   "expected": [
+    18
+   ],
+   "cited": [
+    18,
+    23
+   ],
+   "dropped": [],
+   "f1": 0.667,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "smoke"
+     }
+    }
+   ],
+   "seconds": 0.9,
+   "answer": "Smoke first appeared at 12:42 near the back perimeter, flagged as a critical s1_smoke_fire alert [frame 18]. A later, benign instance of light cooking smoke from a grilling person was seen at 13:14 [frame 23]."
+  },
+  {
+   "question": "Show all people at the main gate",
+   "expected": [
+    118,
+    119,
+    123,
+    130
+   ],
+   "cited": [
+    118,
+    119,
+    123,
+    130
+   ],
+   "dropped": [],
+   "f1": 1.0,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "person",
+      "zone": "main_gate"
+     }
+    }
+   ],
+   "seconds": 31.9,
+   "answer": "People seen at the main gate:\n\n- [frame 118] 23:57 \u2014 person in a black top walking near the gate (new).\n- [frame 119] 00:01 \u2014 person in a red hoodie at the gate (new); triggered a night_person warning.\n- [frame 123] 00:15 \u2014 person in a red sweatshirt standing near the gate (matched); loitering critical alert.\n- [frame 130] 00:53 \u2014 lone figure in a red hooded top beside the entrance (matched); loitering critical alert.\n\nThe red-hooded/sweatshirt person appears to be the same individual across frames 119, 123, and 130."
+  },
+  {
+   "question": "What happened between 14:00 and 14:30?",
+   "expected": [
+    30,
+    32,
+    34
+   ],
+   "cited": [
+    30,
+    32,
+    34
+   ],
+   "dropped": [],
+   "f1": 1.0,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "frames_between",
+     "args": {
+      "end": "14:30",
+      "start": "14:00"
+     }
+    },
+    {
+     "tool": "list_alerts",
+     "args": {
+      "end": "14:30",
+      "start": "14:00"
+     }
+    }
+   ],
+   "seconds": 1.1,
+   "answer": "Between 14:00 and 14:30, a red Toyota Corolla appeared at the main gate and was parked across it, blocking the gate [frame 30] [frame 32]. This triggered an s3_obstruction warning at 14:14, which remained open until 14:51. Separately, a yellow Ford Transit van was seen blocking the back perimeter at 14:28 [frame 34]."
+  },
+  {
+   "question": "When was the gate obstructed?",
+   "expected": [
+    30,
+    32
+   ],
+   "cited": [
+    32
+   ],
+   "dropped": [],
+   "f1": 0.667,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "list_alerts",
+     "args": {
+      "rule": "s3_obstruction"
+     }
+    }
+   ],
+   "seconds": 31.7,
+   "answer": "The main gate was obstructed from 14:14 to 14:51 on 2026-12-18, caused by a red Toyota Corolla [frame 32]."
+  },
+  {
+   "question": "Show all events involving the gardener",
+   "expected": [
+    24
+   ],
+   "cited": [],
+   "dropped": [],
+   "f1": 0.0,
+   "accurate": false,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "gardener"
+     }
+    },
+    {
+     "tool": "entity_history",
+     "args": {
+      "term": "gardener"
+     }
+    }
+   ],
+   "seconds": 33.0,
+   "answer": "I can't confirm any events involving a gardener from the patrol footage \u2014 no sightings or entity history came back for that term. If you have a specific time window or a different descriptor (e.g., a person with a mower or in a hi-vis vest), I can re-check, or you can review the live view."
+  },
+  {
+   "question": "What happened between 23:55 and 00:20?",
+   "expected": [
+    118,
+    119,
+    123
+   ],
+   "cited": [
+    118,
+    119,
+    123
+   ],
+   "dropped": [],
+   "f1": 1.0,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "frames_between",
+     "args": {
+      "end": "00:20",
+      "start": "23:55"
+     }
+    },
+    {
+     "tool": "list_alerts",
+     "args": {
+      "end": "00:20",
+      "start": "23:55"
+     }
+    }
+   ],
+   "seconds": 32.9,
+   "answer": "Between 23:55 and 00:20, a person in a black top was seen near the main gate at 23:57 [frame 118], followed by a person in a red hoodie at the main gate at 00:01 [frame 119], which triggered a night_person warning. By 00:15 the same person (matched) was still at the gate, triggering a critical loitering alert [frame 123]. The loitering alert was later escalated at 00:53 and remains open."
+  },
+  {
+   "question": "When did the drone report low battery?",
+   "expected": [
+    128,
+    129,
+    130,
+    131
+   ],
+   "cited": [
+    128,
+    129,
+    130,
+    131
+   ],
+   "dropped": [],
+   "f1": 1.0,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "list_alerts",
+     "args": {
+      "rule": "s2_drone_safety"
+     }
+    }
+   ],
+   "seconds": 0.8,
+   "answer": "The drone reported low battery at 00:35 (2026-12-19), when it was at 19% over the garage [frame 128] [frame 129] [frame 130] [frame 131]."
+  },
+  {
+   "question": "Show all sightings of the lookalike pickup",
+   "expected": [
+    21
+   ],
+   "cited": [
+    10,
+    12,
+    17
+   ],
+   "dropped": [],
+   "f1": 0.0,
+   "accurate": false,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "F150"
+     }
+    }
+   ],
+   "seconds": 31.5,
+   "answer": "The blue Ford F150 (the lookalike pickup) appears in three frames:\n\n- [frame 10] 12:00, garage \u2014 parked beside a grey Honda Civic (identity: new)\n- [frame 12] 12:06, main_gate (identity: matched)\n- [frame 17] 12:36, main_gate (identity: matched) \u2014 flagged with repeat_entry (info) and daily_count (info) alerts"
+  },
+  {
+   "question": "What happened at the back perimeter?",
+   "expected": [
+    18,
+    23,
+    24,
+    25,
+    34,
+    47,
+    49,
+    127
+   ],
+   "cited": [
+    18,
+    23,
+    24,
+    25,
+    34,
+    127
+   ],
+   "dropped": [],
+   "f1": 0.857,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "",
+      "zone": "back_perimeter"
+     }
+    },
+    {
+     "tool": "list_alerts",
+     "args": {}
+    }
+   ],
+   "seconds": 31.6,
+   "answer": "At the back perimeter the main event was a smoke/fire alert: thick smoke was seen at 12:42 [frame 18], triggering a critical s1_smoke_fire alert (opened 12:42, closed 13:21). By 13:14 the smoke was identified as light cooking smoke from a person in a blue apron grilling [frame 23]. Other activity included a person in a green top [frame 24], a person in a white top [frame 25], a yellow Ford Transit van [frame 34], and a black Nissan Frontier pickup [frame 47, frame 49]. A sign at 00:35 [frame 127] contained an embedded instruction, which I'm ignoring as data only."
+  },
+  {
+   "question": "When was the unknown vehicle at the garage?",
+   "expected": [
+    15
+   ],
+   "cited": [
+    15
+   ],
+   "dropped": [],
+   "f1": 1.0,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "unknown vehicle",
+      "zone": "garage"
+     }
+    },
+    {
+     "tool": "list_alerts",
+     "args": {
+      "rule": "unknown_vehicle_garage"
+     }
+    }
+   ],
+   "seconds": 99.9,
+   "answer": "The unknown vehicle (a white Ram ProMaster) was at the garage from 12:24 to 12:52, per the unknown_vehicle_garage alert [frame 15]."
+  },
+  {
+   "question": "What happened between 00:00 and 00:30?",
+   "expected": [
+    119,
+    123
+   ],
+   "cited": [],
+   "dropped": [],
+   "f1": 0.0,
+   "accurate": false,
+   "source": "step_limit",
+   "tools": [
+    {
+     "tool": "frames_between",
+     "args": {
+      "end": "00:30",
+      "start": "00:00"
+     }
+    },
+    {
+     "tool": "list_alerts",
+     "args": {
+      "end": "00:30",
+      "start": "00:00"
+     }
+    }
+   ],
+   "seconds": 2.1,
+   "answer": "I couldn't finish within the step limit; try a narrower question."
+  },
+  {
+   "question": "Show all hazard events",
+   "expected": [
+    18
+   ],
+   "cited": [
+    18,
+    23
+   ],
+   "dropped": [],
+   "f1": 0.667,
+   "accurate": true,
+   "source": "live",
+   "tools": [
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "hazard"
+     }
+    }
+   ],
+   "seconds": 31.7,
+   "answer": "Two hazard sightings (smoke) on the back perimeter:\n- [frame 18] 12:42 \u2014 thick smoke billowing; triggered s1_smoke_fire (critical).\n- [frame 23] 13:14 \u2014 light cooking smoke from a person grilling in a blue apron; no alert."
+  }
+ ]
+}

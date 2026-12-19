@@ -58,7 +58,7 @@ def _frame(conn, row) -> dict:
     ).fetchall()
     return {
         "frame_id": row["frame_id"], "time": row["ts"][11:16], "date": row["ts"][:10],
-        "zone": row["zone"], "caption": row["caption"],
+        "zone": row["zone"],
         "objects": _objects(conn, row["frame_id"]),
         "alerts": [f"{a['rule']} ({a['severity']})" for a in alerts],
     }  # fmt: skip

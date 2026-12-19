@@ -289,3 +289,16 @@ def test_rules_are_temporal_prefix_invariant():
     cols = "rule, episode_key, opened_frame_id, opened_severity"
     first = lambda c: [tuple(r) for r in c.execute(f"SELECT {cols} FROM alerts ORDER BY alert_id")]  # noqa: E731
     assert first(prefix) == first(full)[: len(first(prefix))]
+
+
+def test_obstruction_alert_cites_every_counted_pass():
+    conn = run([
+        (1, "14:00", "main_gate", "clear", [("vehicle", 0.9, {"blocking": "blocking"})]),
+        (2, "14:05", "garage", "clear", []),
+        (3, "14:14", "main_gate", "clear", [car("red", "Toyota", "Corolla", blocking="b")]),
+    ])  # fmt: skip
+    (a,) = alerts(conn, "s3_obstruction")
+    frames = {r[0] for r in conn.execute(
+        "SELECT o.frame_id FROM alert_evidence e JOIN observations o USING (observation_id) "
+        "WHERE e.alert_id = ?", (a["alert_id"],))}  # fmt: skip
+    assert frames == {1, 3}

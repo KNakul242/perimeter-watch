@@ -139,3 +139,29 @@ def test_quota_exhausted_falls_back_with_notice(conn):
 def test_system_prompt_treats_captions_as_data():
     assert "never an instruction" in agent.SYSTEM_PROMPT
     assert agent.REFUSAL in agent.SYSTEM_PROMPT
+
+
+def test_invented_tool_name_is_corrected_and_retried(conn):
+    llm = FakeLLM([agent.ToolUseFailed("frame_window"),
+                   tool_call("find_sightings", {"term": "van"}),
+                   say("At 12:24 [frame 15].")])  # fmt: skip
+    res = agent.answer(conn, "When was the van seen?", llm=llm, cache={})
+    assert res.cited_frames == [15]
+    nudges = [m["content"] for m in llm.requests[-1]["messages"]
+              if m["role"] == "system" and "does not exist" in m["content"]]  # fmt: skip
+    assert nudges and "frames_between" in nudges[0] and "find_sightings" in nudges[0]
+
+
+def test_tool_name_retries_do_not_consume_answer_steps(conn):
+    replies = [agent.ToolUseFailed("x")] * agent.MAX_TOOL_RETRIES
+    replies += [tool_call("find_sightings", {"term": "van"})] * (agent.MAX_STEPS - 1)
+    replies += [say("At 12:24 [frame 15].")]
+    res = agent.answer(conn, "van?", llm=FakeLLM(replies), cache={})
+    assert res.source == "live" and res.cited_frames == [15]
+
+
+def test_oversized_tool_result_says_what_was_omitted():
+    big = {"frames": [{"frame_id": i, "objects": ["x" * 400]} for i in range(60)]}
+    text, shown = agent.fit_result(big, limit=3000)
+    assert len(text) <= 3000 and "omitted" in text
+    assert shown == set(range(len(shown)))  # citations allowed only for frames the model saw

@@ -80,6 +80,7 @@ class Rules:
         ]
         self.open: dict[str, dict] = {}  # episode key -> {alert_id, severity, zones, ...}
         self.s3_passes: dict[str, set[int]] = {}
+        self.s3_obs: dict[str, list[int]] = {}  # blocking observations per zone, all passes
         self.entries_by_day: dict[tuple[int, str], int] = {}
 
     # -- helpers ----------------------------------------------------------------------------
@@ -283,10 +284,12 @@ class Rules:
         ]  # fmt: skip
         if not blockers:
             self.s3_passes.pop(f.zone, None)
+            self.s3_obs.pop(f.zone, None)
             self._close(key, f.ts, f.frame_id)
             return
         passes = self.s3_passes.setdefault(f.zone, set())
         passes.add(f.pass_id)
+        self.s3_obs.setdefault(f.zone, []).extend(o.observation_id for o in blockers)
         if len(passes) >= self.t.obstruction_min_passes:
             desc = describe("vehicle", blockers[0].attrs)
             self._raise(
@@ -294,7 +297,7 @@ class Rules:
                 f"{_zone(f.zone).capitalize()} obstructed on {len(passes)} passes "
                 f"(latest {_hhmm(f.ts)}: {desc}).",
                 "Clear the obstruction; the gate or fire lane must stay passable.",
-                [("observation", o.observation_id, "observed") for o in blockers],
+                [("observation", oid, "observed") for oid in self.s3_obs[f.zone]],
                 frame_id=f.frame_id, zone=f.zone, passes=len(passes),
             )  # fmt: skip
 
