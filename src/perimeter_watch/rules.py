@@ -29,14 +29,22 @@ def _hhmm(ts: datetime) -> str:
     return ts.strftime("%H:%M")
 
 
+def _display(word: str) -> str:
+    """Display form of a normalized value: model codes with digits upper-case (F150, CX5),
+    words title-case (Ford, Civic)."""
+    return word.upper() if any(c.isdigit() for c in word) else word.title()
+
+
 def describe(otype: str, attrs: dict) -> str:
-    """Human description from raw attribute values, e.g. 'Blue Ford F150', 'Person in red top'."""
+    """Human description, e.g. 'Blue Ford F150', 'Person in red top'. Vehicles use normalized
+    values, so one vehicle has one name however the caption spelled it (D55)."""
     raw = {k: v.get("raw", v.get("value")) for k, v in attrs.items()}
+    norm = {k: v.get("value", v.get("raw")) for k, v in attrs.items()}
     if otype == "vehicle":
-        words = [raw.get("color"), raw.get("make"), raw.get("model")]
-        if not raw.get("make") and not raw.get("model"):
-            words.append(raw.get("body") or "vehicle")
-        text = " ".join(w for w in words if w)
+        words = [norm.get("color"), norm.get("make"), norm.get("model")]
+        if not norm.get("make") and not norm.get("model"):
+            words.append(norm.get("body") or "vehicle")
+        text = " ".join(_display(w) for w in words if w)
     elif otype == "person":
         text = f"person in {raw['top']}" if raw.get("top") else "person"
     elif otype == "hazard":

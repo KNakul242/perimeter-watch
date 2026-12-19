@@ -51,7 +51,13 @@ def _objects(conn, frame_id: int) -> list[dict]:
     ]  # fmt: skip
 
 
+POOR_NOTE = "poor visibility: zone not confirmed"
+
+
 def _frame(conn, row) -> dict:
+    vis = conn.execute(
+        "SELECT visibility FROM frame_extractions WHERE frame_id = ?", (row["frame_id"],)
+    ).fetchone()
     alerts = conn.execute(
         "SELECT rule, severity FROM alerts WHERE opened_frame_id = ? OR escalated_frame_id = ?",
         (row["frame_id"], row["frame_id"]),
@@ -61,6 +67,8 @@ def _frame(conn, row) -> dict:
         "zone": row["zone"],
         "objects": _objects(conn, row["frame_id"]),
         "alerts": [f"{a['rule']} ({a['severity']})" for a in alerts],
+        "visibility": vis["visibility"] if vis else None,
+        "note": POOR_NOTE if vis and vis["visibility"] == "poor" else None,
     }  # fmt: skip
 
 
@@ -70,7 +78,8 @@ def frames_between(conn: sqlite3.Connection, start: str, end: str) -> dict:
         "SELECT * FROM frame_context WHERE ts BETWEEN ? AND ? ORDER BY ts, frame_id", (s, e)
     ).fetchall()
     frames = [_frame(conn, r) for r in rows]
-    active = [f for f in frames if f["objects"] or f["alerts"]]
+    # A poor-visibility frame is not "nothing happened": the zone simply wasn't confirmed (D9).
+    active = [f for f in frames if f["objects"] or f["alerts"] or f["visibility"] == "poor"]
     return {"window": [s, e], "frames": active,
             "frames_without_activity": len(frames) - len(active)}  # fmt: skip
 
