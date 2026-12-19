@@ -37,3 +37,8 @@ def load_allowlist(path: Path = paths.ALLOWLIST) -> list[dict[str, str]]:
         if missing:
             raise ValueError(f"allowlist {path} entry {i} lacks {missing}: {v}")
     return vehicles
+
+
+# Which extraction output the rebuild accepts from the cache (D59). Set in phase 2.
+EXTRACTION_MODEL = "unset"
+PROMPT_VERSION = "unset"
