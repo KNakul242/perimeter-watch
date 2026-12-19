@@ -35,12 +35,14 @@ Kept by you, written at the point of use, not afterwards from memory (DEVELOPMEN
 
 Update this section at each merge into `develop`: phase, branch, what works, what blocks. Keep it to a few lines; details belong in the logs.
 
-- All 8 phases merged; app live at https://perimeter-watch.streamlit.app/ from `main`. Keep-alive is a manual 6-hourly check (D67).
-- Extraction: local `qwen3.5:9b`, prompt v4 (neutral examples, I-012, D69), cache in `artifacts/`. Engine: `timeline.py` (identity, coverage, controlled cooking smoke) + `rules.py`; alert text = templates (D66).
-- Agent: Cerebras `qwen-3.8-27b` first, Groq fallback, then saved answers (D70); keys in `.env` / host secrets. Saved answers: `evals/refresh_qa_cache.py`.
-- Dashboard: Alerts (evidence chain, replay panel), Live patrol (`live.stream_events`, shared with the CLI), Ask, Frames, Log, About (scores from `evals/results`). Two scenarios via the sidebar (D73): text patrol and a real clip (`data/real_clip`, captioned by `adapters/caption_images.py`).
-- Before calling anything done: `python -m pytest`, then `python e2e/browser_check.py <local URL>` and the live URL (the host reuses processes; see I-014, I-015, I-020, I-023).
-- Report and video are Nakul's (D51).
+- App live at https://perimeter-watch.streamlit.app/ from `main`. Groq key in local `.env` and host secrets.
+- Phases 1–3 merged. Schema: D4 as amended by D62 and D64. Extraction: local `qwen3.5:9b`, prompt v3, cache committed in `artifacts/` (D63). Temporal engine in `timeline.py` (identity + coverage); rules plug into it.
+- Phase 4 merged: rules in `rules.py`, run by the engine per frame and per telemetry reading. Alert text = templates; the agent explains alerts on demand.
+- Phase 5 merged: `agent.py` + `tools.py` (4 tools), Groq `qwen/qwen3.8-27b`, key in `.env`; answers to suggested questions cached in `artifacts/qa_cache.json`. Query eval: `set -a; . ./.env; set +a; python -m evals.query_eval` (uses ~45 of 100 daily Groq requests).
+- Phase 6 merged: dashboard in `streamlit_app.py` (Alerts with evidence chain, Ask, Frames, Log, About); rate limits in `ratelimit.py`.
+- Phase 7 merged: `evals/experiments.py`, `evals/scale_bench.py`, live path `live.py` (`python -m perimeter_watch.live`).
+- Phase 8 merged: deployed from `main`; keep-alive is manual (D67), no workflow.
+- Live app verified (two windows, all tabs) on main 00045ec. Prompt v4 shipped (I-012). Report and video are Nakul's (D51).
 
 ## Hard rules that are easy to break by accident
 
