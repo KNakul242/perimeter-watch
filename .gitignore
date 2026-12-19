@@ -227,3 +227,11 @@ docs/
 
 # macOS
 .DS_Store
+
+.claude/
+# Local agent-tool config
+.ckignore
+
+# Pipeline outputs: the database is rebuilt at startup (D58)
+artifacts/*.db
+artifacts/*.db-*
