@@ -40,13 +40,13 @@ ollama serve & ollama pull qwen3.5:9b                    # local extractor (D63)
 .venv/bin/python -m perimeter_watch.live                 # stream frames as if live; prints alerts
 .venv/bin/python -m evals.extraction_eval                # completeness, faithfulness, recall@FPR
 .venv/bin/python -m evals.alert_eval                     # alert P/R, escalations, false alerts/day
-set -a; . ./.env; set +a; .venv/bin/python -m evals.query_eval   # 15 questions live (Groq)
+set -a; . ./.env; set +a; .venv/bin/python -m evals.query_eval   # 15 questions live (Cerebras, Groq fallback)
 .venv/bin/python -m evals.experiments                    # confidence sweep, rule-change replay, latency
 .venv/bin/python -m evals.scale_bench 1 30 100 365       # engine throughput vs days of history
 ```
 
 Thresholds are pre-registered in `evals/thresholds.toml`; results land in `evals/results/`.
-Secrets: `GROQ_API_KEY` in `.env` locally and in the app's secrets on Streamlit Cloud.
+Secrets: `CEREBRAS_API_KEY` (primary) and `GROQ_API_KEY` (fallback) in `.env` locally and in the app's secrets on Streamlit Cloud. The agent tries Cerebras, then Groq, then shows a saved answer (D70).
 
 ## Data
 

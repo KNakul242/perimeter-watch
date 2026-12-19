@@ -17,8 +17,20 @@ from pathlib import Path
 
 from perimeter_watch import paths, tools
 
-MODEL = "qwen/qwen3.8-27b"
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+# Query-agent providers, tried in this order (D70). Both serve Qwen 3.8 27B, a family distinct
+# from every script and caption author (D22, D32). Checked against each provider's docs.
+PROVIDERS = {
+    "cerebras": {"url": "https://api.cerebras.ai/v1/chat/completions", "model": "qwen-3.8-27b",
+                 "key": "CEREBRAS_API_KEY", "max_tokens_field": "max_completion_tokens"},
+    "groq": {"url": "https://api.groq.com/openai/v1/chat/completions", "model": "qwen/qwen3.8-27b",
+             "key": "GROQ_API_KEY", "max_tokens_field": "max_tokens"},
+}  # fmt: skip
+MODEL = PROVIDERS["groq"]["model"]  # kept for older eval reports
+GROQ_URL = PROVIDERS["groq"]["url"]
+# Cerebras bills per token: ~3K input + ~400 output tokens per agent request at $0.99/$1.49 per
+# million is ~$0.0036, so 100 requests/day costs at most ~$0.36/day and $5 lasts >= 14 days.
+CEREBRAS_DAILY_REQUESTS = 100
+PAUSED_NOTE = "Live answers paused, showing saved answer."
 MAX_STEPS = 4
 MAX_TOOL_RETRIES = 2  # invented tool names, budgeted apart from answer steps
 MAX_INPUT_CHARS = 500
@@ -115,6 +127,8 @@ class Result:
     source: str = "live"  # live | cache | refusal | rejected | step_limit | unavailable
     tool_calls: list[dict] = field(default_factory=list)
     llm_calls: int = 0  # provider requests made (the daily budget counts these, D23)
+    provider: str | None = None  # which provider wrote the final answer (D70)
+    provider_calls: dict = field(default_factory=dict)
 
 
 def cache_key(question: str) -> str:
@@ -125,15 +139,33 @@ def load_cache(path: Path = QA_CACHE) -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def groq_client(api_key: str | None = None, timeout: float = 30) -> Callable[[dict], dict]:
-    key = api_key or os.environ.get("GROQ_API_KEY")
+def get_key(name: str, secrets=None) -> str | None:
+    """API keys come only from the host's secrets or the environment, never from a file."""
+    if secrets is not None:
+        try:
+            value = secrets.get(name)
+        except Exception:  # Streamlit raises when no secrets file exists
+            value = None
+        if value:
+            return value
+    return os.environ.get(name) or None
+
+
+def openai_client(
+    provider: str, api_key: str | None, timeout: float = 30
+) -> Callable[[dict], dict]:
+    """A chat-completions client for an OpenAI-compatible provider in PROVIDERS."""
+    cfg = PROVIDERS[provider]
 
     def call(request: dict) -> dict:
-        if not key:
-            raise LLMUnavailable("no GROQ_API_KEY")
+        if not api_key:
+            raise LLMUnavailable(f"no {cfg['key']}")
+        body = {"model": cfg["model"], **request}
+        if "max_tokens" in body and cfg["max_tokens_field"] != "max_tokens":
+            body[cfg["max_tokens_field"]] = body.pop("max_tokens")
         req = urllib.request.Request(
-            GROQ_URL, data=json.dumps({"model": MODEL, **request}).encode(),
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+            cfg["url"], data=json.dumps(body).encode(),
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
                      "User-Agent": "perimeter-watch/0.1"},
         )  # fmt: skip
         try:
@@ -143,13 +175,52 @@ def groq_client(api_key: str | None = None, timeout: float = 30) -> Callable[[di
             body = e.read()[:1000]
             if e.code == 400 and b"tool_use_failed" in body:
                 raise ToolUseFailed(body.decode(errors="replace")) from e
-            if e.code in (401, 403, 429) or e.code >= 500:
-                raise LLMUnavailable(f"HTTP {e.code}: {body[:200]!r}") from e
-            raise
-        except (urllib.error.URLError, TimeoutError) as e:
-            raise LLMUnavailable(str(e)) from e
+            raise LLMUnavailable(f"{provider} HTTP {e.code}: {body[:200]!r}") from e
+        except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+            raise LLMUnavailable(f"{provider}: {e}") from e
 
     return call
+
+
+def groq_client(api_key: str | None = None, timeout: float = 30) -> Callable[[dict], dict]:
+    return openai_client("groq", api_key or get_key("GROQ_API_KEY"), timeout)
+
+
+class ProviderChain:
+    """Try providers in order; any failure of one (429, 5xx, network, bad response) moves to
+    the next. Records which provider answered and how many requests each served (D70)."""
+
+    def __init__(self, providers: list[tuple[str, Callable[[dict], dict]]]):
+        self.providers = providers
+        self.calls: dict[str, int] = {}
+        self.last: str | None = None
+
+    def __call__(self, request: dict) -> dict:
+        errors = []
+        for name, call in self.providers:
+            self.calls[name] = self.calls.get(name, 0) + 1
+            try:
+                msg = call(request)
+            except ToolUseFailed:
+                raise  # the model's mistake, not the provider's: the agent corrects and retries
+            except Exception as e:  # noqa: BLE001 - any provider failure falls through
+                errors.append(f"{name}: {e}")
+                continue
+            self.last = name
+            return msg
+        raise LLMUnavailable("; ".join(errors) or "no providers")
+
+
+def default_chain(keys: dict | None = None, secrets=None,
+                  cerebras_allowed: bool = True) -> ProviderChain:  # fmt: skip
+    """Cerebras first, Groq second; Cerebras is skipped once its daily budget is spent."""
+    keys = keys or {}
+    order = (["cerebras"] if cerebras_allowed else []) + ["groq"]
+
+    def key(n: str) -> str | None:
+        return keys.get(PROVIDERS[n]["key"]) or get_key(PROVIDERS[n]["key"], secrets)
+
+    return ProviderChain([(n, openai_client(n, key(n))) for n in order])
 
 
 def run_tool(conn: sqlite3.Connection, name: str, args: dict) -> dict:
@@ -209,7 +280,7 @@ def _ground(text: str, allowed: set[int]) -> tuple[str, list[int], list[int]]:
 
 
 def answer(conn: sqlite3.Connection, question: str, llm: Callable | None = None,
-           cache: dict | None = None) -> Result:  # fmt: skip
+           cache: dict | None = None, saved: dict | None = None) -> Result:  # fmt: skip
     question = question.strip()
     if not question or len(question) > MAX_INPUT_CHARS:
         return Result(f"Please ask a question of 1 to {MAX_INPUT_CHARS} characters.",
@@ -218,7 +289,15 @@ def answer(conn: sqlite3.Connection, question: str, llm: Callable | None = None,
     hit = cache.get(cache_key(question))
     if hit:
         return Result(hit["text"], hit["cited_frames"], source="cache")
-    llm = llm or groq_client()
+    llm = llm or default_chain()
+    before = dict(getattr(llm, "calls", {}))
+
+    def provider_info() -> dict:
+        after = getattr(llm, "calls", {})
+        return {"provider": getattr(llm, "last", None),
+                "provider_calls": {k: v - before.get(k, 0) for k, v in after.items()
+                                   if v - before.get(k, 0)}}  # fmt: skip
+
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}]
     allowed: set[int] = set()
     calls: list[dict] = []
@@ -237,12 +316,18 @@ def answer(conn: sqlite3.Connection, question: str, llm: Callable | None = None,
                              f"Call one of exactly these tools: {names}."})  # fmt: skip
             continue
         except LLMUnavailable:
+            saved = load_cache() if saved is None else saved
+            hit = saved.get(cache_key(question))
+            if hit:  # every provider down: the saved answer, clearly marked
+                return Result(f"{PAUSED_NOTE} {hit['text']}", hit["cited_frames"],
+                              source="saved_fallback", llm_calls=n_calls,
+                              **provider_info())  # fmt: skip
             return Result(
-                llm_calls=n_calls,
-                text="Live answers are unavailable right now (the free model quota may be used "
-                "up). Try one of the suggested questions, which are answered from the saved "
-                "record.",
+                f"{PAUSED_NOTE} No saved answer exists for this question; try one of the "
+                "suggested questions, which are answered from the saved record.",
                 source="unavailable",
+                llm_calls=n_calls,
+                **provider_info(),
             )
         steps += 1
         if msg.get("tool_calls"):
@@ -258,8 +343,10 @@ def answer(conn: sqlite3.Connection, question: str, llm: Callable | None = None,
             continue
         text = (msg.get("content") or "").strip()
         if "OFF_TOPIC" in text:  # only the token maps to the fixed refusal (D18)
-            return Result(REFUSAL, source="refusal", tool_calls=calls, llm_calls=n_calls)
+            return Result(REFUSAL, source="refusal", tool_calls=calls, llm_calls=n_calls,
+                          **provider_info())  # fmt: skip
         text, cited, dropped = _ground(text, allowed)
-        return Result(text, cited, dropped, "live", calls, n_calls)
+        return Result(text, cited, dropped, "live", calls, n_calls, **provider_info())
     return Result("I couldn't finish within the step limit; try a narrower question.",
-                  source="step_limit", tool_calls=calls, llm_calls=n_calls)  # fmt: skip
+                  source="step_limit", tool_calls=calls, llm_calls=n_calls,
+                  **provider_info())  # fmt: skip

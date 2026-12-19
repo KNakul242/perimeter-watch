@@ -10,8 +10,9 @@ from collections import deque
 
 class RateLimiter:
     def __init__(self, per_key: int = 5, window_s: int = 600, daily: int = 90):
-        """daily counts provider REQUESTS (a question makes several), sized to Groq's free
-        tier of 100/day with 10 spare (D23, D63)."""
+        """per_key/window_s: live questions per viewer. daily: requests per day to the budgeted
+        provider (Cerebras, D70); it doesn't block questions, it decides whether that
+        provider is tried (the chain falls through to Groq once it's spent)."""
         self.per_key, self.window_s, self.daily = per_key, window_s, daily
         self.hits: dict[str, deque] = {}
         self.day: int | None = None
@@ -20,9 +21,6 @@ class RateLimiter:
 
     def allow(self, key: str, now: float) -> tuple[bool, str]:
         with self.lock:
-            self._roll(now)
-            if self.day_count >= self.daily:
-                return False, "The live-question budget for today is used up."
             q = self.hits.setdefault(key, deque())
             while q and now - q[0] >= self.window_s:
                 q.popleft()
@@ -36,6 +34,12 @@ class RateLimiter:
         day = int(now // 86_400)
         if day != self.day:
             self.day, self.day_count = day, 0
+
+    def remaining(self, now: float) -> int:
+        """Requests left today in the budgeted provider's allowance (D70)."""
+        with self.lock:
+            self._roll(now)
+            return max(0, self.daily - self.day_count)
 
     def charge(self, requests: int, now: float) -> None:
         """Record the provider requests a live question actually made."""

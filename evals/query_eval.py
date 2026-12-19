@@ -41,7 +41,7 @@ def main() -> None:
     store.init_schema(conn)
     ingest.ingest(conn, paths.FRAMES, paths.TELEMETRY)
     rebuild.rebuild(conn, paths.EXTRACTION_CACHE, config.EXTRACTION_MODEL, config.PROMPT_VERSION)
-    llm = agent.groq_client()
+    llm = agent.default_chain()  # Cerebras first, Groq on failure (D70)
     cache, rows = agent.load_cache(), []
     for q in json.loads(GT.read_text())["queries"]:
         t = time.perf_counter()
@@ -52,14 +52,19 @@ def main() -> None:
         rows.append({"question": q["question"], "expected": q["answer_frame_ids"],
                      "cited": res.cited_frames, "dropped": res.dropped_citations, "f1": score,
                      "accurate": ok, "source": res.source, "tools": res.tool_calls,
-                     "seconds": secs, "answer": res.text})  # fmt: skip
+                     "seconds": secs, "answer": res.text, "provider": res.provider,
+                     "provider_calls": res.provider_calls})  # fmt: skip
         if res.source == "live":
             cache[agent.cache_key(q["question"])] = {
                 "text": res.text,
                 "cited_frames": res.cited_frames,
             }
-        print(f"{'OK ' if ok else 'MISS'} f1={score:.2f} {secs:5.1f}s {q['question']}", flush=True)
-        time.sleep(8)  # stay under 8K tokens/minute
+        print(
+            f"{'OK ' if ok else 'MISS'} f1={score:.2f} {secs:5.1f}s [{res.provider}] "
+            f"{q['question']}",
+            flush=True,
+        )
+        time.sleep(1)
     summary = _ask(conn, SUMMARY_Q, llm)
     if summary.source == "live":
         cache[agent.cache_key(SUMMARY_Q)] = {
