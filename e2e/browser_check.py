@@ -126,8 +126,8 @@ def main(url: str) -> int:
         txt = goto_tab(f, page, "Frames")
         any_n = int(txt.split(" frames with activity")[0].split()[-1])
         f.get_by_label("Zone").click()
-        f.get_by_role("option", name="main_gate").click()
-        txt = wait_for(f, page, "zone main_gate")
+        f.get_by_role("option", name="main gate").click()
+        txt = wait_for(f, page, "zone main gate")
         gate_n = int(txt.split(" frames with activity")[0].split()[-1])
         check("frames: zone filter narrows", 0 < gate_n < any_n, f"any={any_n} gate={gate_n}")
 
