@@ -41,17 +41,14 @@ class Runtime:
 _BUILD_LOCK = threading.Lock()
 
 
-def scenario_build_id(scenario: "paths.Scenario") -> str:
-    return build_id([PACKAGE_DIR, scenario.extraction_cache, scenario.input_dir])
-
-
-def run(scenario: "paths.Scenario | None" = None) -> Runtime:
-    """Build a fresh database for a scenario (default: the text patrol, exactly as before) and
-    swap it in atomically. Safe under concurrency (I-015)."""
-    sc = scenario or paths.default_scenario()
-    sc.db_path.parent.mkdir(parents=True, exist_ok=True)
-    allowlist = config.load_allowlist(sc.allowlist)
-    db_path = sc.db_path
+def run() -> Runtime:
+    """Build a fresh database and swap it in atomically. Sources are append-only, so the old
+    file is replaced, never updated. Safe under concurrency (I-015): a process-wide lock makes
+    concurrent first page loads build one at a time, and each build writes its own temp file,
+    so separate processes never share a half-written database."""
+    paths.ARTIFACTS_DIR.mkdir(exist_ok=True)
+    allowlist = config.load_allowlist()
+    db_path = paths.DB_PATH
     with _BUILD_LOCK:
         fd, name = tempfile.mkstemp(prefix=db_path.stem + ".", suffix=".building",
                                     dir=db_path.parent)  # fmt: skip
@@ -61,13 +58,14 @@ def run(scenario: "paths.Scenario | None" = None) -> Runtime:
             conn = store.connect(tmp)
             try:
                 store.init_schema(conn)
-                counts = ingest.ingest(conn, sc.frames, sc.telemetry)
-                counts |= rebuild.rebuild(conn, sc.extraction_cache, config.EXTRACTION_MODEL,
-                                          config.PROMPT_VERSION, allowlist=allowlist)  # fmt: skip
+                counts = ingest.ingest(conn, paths.FRAMES, paths.TELEMETRY)
+                counts |= rebuild.rebuild(
+                    conn, paths.EXTRACTION_CACHE, config.EXTRACTION_MODEL, config.PROMPT_VERSION
+                )
             finally:
                 conn.close()
             tmp.replace(db_path)  # atomic: a reader never sees a half-built file
         finally:
             tmp.unlink(missing_ok=True)  # only if the build failed before the swap
-    log.info("startup: scenario=%s db=%s %s", sc.name, db_path, counts)
+    log.info("startup: db=%s %s", db_path, counts)
     return Runtime(allowlist=allowlist, db_path=db_path, counts=counts)

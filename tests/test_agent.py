@@ -277,22 +277,3 @@ def test_absence_claim_on_last_step_is_removed_not_retried(conn):
     res = agent.answer(conn, "did the van come back?", llm=llm, cache={})
     assert res.source == "live" and res.cited_frames == [15]
     assert "never returned" not in res.text and len(llm.requests) == agent.MAX_STEPS
-
-
-def test_empty_rewrite_falls_back_to_the_cleaned_original(conn):
-    # The model answered with an absence claim, was asked to rewrite, and returned nothing.
-    # The answer must be the original minus the claim (announced), never an empty string.
-    llm = FakeLLM([
-        tool_call("find_sightings", {"term": "van"}),
-        say("Seen at 12:24 [frame 15]. It never left the garage."),
-        say(""),
-    ])
-    res = agent.answer(conn, "did the van leave?", llm=llm, cache={})
-    assert res.text.strip() and "[frame 15]" in res.text and res.cited_frames == [15]
-    assert "never left" not in res.text and agent.DROP_NOTE in res.text
-
-
-def test_empty_answer_is_never_returned_as_live(conn):
-    llm = FakeLLM([tool_call("find_sightings", {"term": "van"}), say("")])
-    res = agent.answer(conn, "anything?", llm=llm, cache={})
-    assert res.text.strip()

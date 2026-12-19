@@ -171,30 +171,6 @@ def main(url: str) -> int:
         no_exception(f, "live patrol")
         all_tabs_render(f, page, "after Live patrol")
         check("no raw code anywhere", "DeltaGenerator" not in page.content())
-
-        # Real clip scenario (D73): same tables, rules and tabs, its own data.
-        f.get_by_label("Scenario").click()
-        f.get_by_role("option", name="Real clip (video)").click()
-        wait_idle(page, f)
-        page.wait_for_timeout(2000)
-        body = f.locator("body").inner_text()
-        check("real clip: banner and provenance shown",
-              "Patrol 14:00" in body and "telemetry synthetic" in body, body[:200])  # fmt: skip
-        check("real clip: zone stand-in stated", "stand-in for GPS" in body)
-        txt = goto_tab(f, page, "About")
-        check(
-            "real clip: About says no ground truth, no scores", "no ground truth, no scores" in txt
-        )
-        txt = goto_tab(f, page, "Frames")
-        check("real clip: Frames lists the clip", "frames with activity" in txt, txt[:120])
-        goto_tab(f, page, "Live patrol")
-        f.get_by_role("button", name="⏭ Step").click()
-        wait_idle(page, f)
-        txt = wait_for(f, page, "Frame 1 ")
-        check("real clip: Live patrol steps", "Frame 1 " in txt, txt[:120])
-        goto_tab(f, page, "Log")
-        no_exception(f, "real clip")
-        check("real clip: no raw code", "DeltaGenerator" not in page.content())
         check("no browser errors", not errors, "; ".join(errors[:3]))
         browser.close()
     print(f"\n{len(failures)} failed: {failures}" if failures else "\nALL PASS")
