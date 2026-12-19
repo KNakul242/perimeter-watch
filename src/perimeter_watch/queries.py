@@ -77,7 +77,7 @@ def evidence_chain(conn: sqlite3.Connection, alert_id: int) -> list[dict]:
     for ev in conn.execute(
         "SELECT * FROM alert_evidence WHERE alert_id = ? ORDER BY evidence_id", (alert_id,)
     ):
-        item = {"kind": ev["kind"], "frame_id": None, "telemetry": None}
+        item = {"kind": ev["kind"], "frame_id": None, "telemetry": None, "note": ev["note"]}
         if ev["observation_id"] is not None:
             o = conn.execute(
                 "SELECT o.*, c.ts, c.zone, c.caption FROM observations o "
@@ -107,3 +107,28 @@ def evidence_chain(conn: sqlite3.Connection, alert_id: int) -> list[dict]:
                                    "altitude_m": t["altitude_m"]}}  # fmt: skip
         out.append(item)
     return out
+
+
+def alert_summary(conn: sqlite3.Connection) -> tuple[str, list[str]]:
+    """The patrol summary: one clause per alert card, in time order, citing only the frames the
+    rules tied to that alert. Built from the alerts table, so it can't link alerts the rules
+    didn't link or drop one (an LLM-written summary did both)."""
+    from perimeter_watch.rules import ALERT_NAMES
+
+    lo, hi = conn.execute("SELECT min(ts), max(ts) FROM frames").fetchone()
+    clauses = []
+    for a in conn.execute("SELECT * FROM alerts ORDER BY opened_ts, alert_id"):
+        name = ALERT_NAMES.get(a["rule"], a["rule"]).lower()
+        if a["rule"] == "s2_drone_safety":
+            name = "low drone battery" if a["episode_key"].endswith("battery") else "low altitude"
+        zone = (a["zone"] or "").replace("_", " ")
+        where = f" at {zone}" if zone and zone not in name else ""
+        cite = f" [frame {a['opened_frame_id']}]" if a["opened_frame_id"] else " (telemetry)"
+        clause = f"{name}{where} {a['opened_ts'][11:16]}{cite}, {a['opened_severity']}"
+        if a["escalated_ts"]:
+            esc = f" [frame {a['escalated_frame_id']}]" if a["escalated_frame_id"] else ""
+            clause += f", escalated to {a['severity']} {a['escalated_ts'][11:16]}{esc}"
+        clauses.append(clause)
+    head = f"Patrol {lo[11:16]}–{hi[11:16]}: {len(clauses)} alert(s)"
+    text = head + (": " + "; ".join(clauses) + "." if clauses else ".")
+    return text, clauses

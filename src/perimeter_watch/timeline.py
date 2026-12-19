@@ -65,7 +65,7 @@ class Engine:
         self.active: dict[str, dict[int, Entity]] = {}
         self.open: dict[tuple[int, str], Presence] = {}  # (entity_id, zone) -> presence
         # (entity_id, zone) -> ts of last sighting of a presence closed by confirmed absence
-        self.closed: dict[tuple[int, str], datetime] = {}
+        self.closed: dict[tuple[int, str], tuple[datetime, int]] = {}  # (last seen, event id)
         self.rules = rules.Rules(conn, config.load_allowlist() if allowlist is None else allowlist)
         self.pass_id = 0
         self.last_zone: object = object()  # sentinel: first frame starts pass 1
@@ -89,17 +89,43 @@ class Engine:
                         if (ts - ent.last_ts).total_seconds() > window * 60]:  # fmt: skip
                 del ents[eid]
 
+    def _mark_controlled(self, rows):
+        """Cooking smoke is a controlled hazard (D13): a hazard whose span or attributes, or a
+        same-frame person's activity, has a cooking word. It gets no identity, so it can't
+        merge with a fire entity, and no rule acts on it. Decided here, before identity."""
+
+        def words(text: str) -> set[str]:
+            return set(text.lower().replace(",", " ").split())
+
+        cooking_frame = any(
+            otype == "person"
+            and words(json.loads(attrs).get("activity", {}).get("value", "")) & rules.COOKING_WORDS
+            for _, otype, attrs, _ in rows
+        )
+        kept = []
+        for oid, otype, attrs, span in rows:
+            values = " ".join(v.get("raw", v["value"]) for v in json.loads(attrs).values())
+            cooking = words(f"{span} {values}") & rules.COOKING_WORDS
+            if otype == "hazard" and (cooking_frame or cooking):
+                self.conn.execute(
+                    "UPDATE observations SET controlled = 1 WHERE observation_id = ?", (oid,)
+                )
+                continue
+            kept.append((oid, otype, attrs, span))
+        return kept
+
     def identify(self, frame_id: int, ts: datetime) -> list[tuple[int, int]]:
         """Assign each observation in the frame; returns (observation_id, entity_id) pairs."""
         rows = self.conn.execute(
-            "SELECT observation_id, object_type, attributes FROM observations "
+            "SELECT observation_id, object_type, attributes, span FROM observations "
             "WHERE frame_id = ? ORDER BY observation_id",
             (frame_id,),
         ).fetchall()
+        rows = self._mark_controlled(rows)
         self._prune(ts)
         in_frame: set[int] = set()  # an entity appears at most once per frame
         seen = []
-        for oid, otype, attributes in rows:
+        for oid, otype, attributes, _span in rows:
             attrs = _identity_attrs(otype, json.loads(attributes))
             cands = [
                 e.entity_id
@@ -150,12 +176,13 @@ class Engine:
                 p = self.open[(eid, zone)] = Presence(ev, eid, zone, ts)
                 # An entry: first sighting today, or back in this zone after confirmed absence.
                 # Moving between zones is not an entry (D65 notes).
-                back_from = self.closed.get((eid, zone))
+                back_from, prev_event = self.closed.get((eid, zone), (None, None))
                 first_today = prev_ts is None or prev_ts.date() != ts.date()
                 is_entry = first_today or back_from is not None
                 gap = (ts - back_from).total_seconds() / 60 if back_from is not None else None
                 new.append({"entity_id": eid, "zone": zone, "event_id": ev,
-                            "is_entry": is_entry, "repeat_gap_min": gap})  # fmt: skip
+                            "is_entry": is_entry, "repeat_gap_min": gap,
+                            "previous_event_id": prev_event})  # fmt: skip
                 if is_entry:
                     ent = self.entities[eid]
                     ent.entries += 1
@@ -181,7 +208,7 @@ class Engine:
                     "WHERE event_id = ?",
                     (frame_id, p.event_id),
                 )
-                self.closed[key] = self.entities[p.entity_id].last_ts
+                self.closed[key] = (self.entities[p.entity_id].last_ts, p.event_id)
                 del self.open[key]
                 gone.append({"entity_id": p.entity_id, "zone": zone, "event_id": p.event_id})
             else:  # poor or unknown visibility: can't confirm either way

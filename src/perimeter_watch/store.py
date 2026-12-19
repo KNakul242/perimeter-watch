@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS observations (
     identity_candidates TEXT,                     -- JSON entity ids when ambiguous
     object_type    TEXT NOT NULL,
     span           TEXT NOT NULL,                 -- verbatim from the caption (D3, D8)
+    controlled     INTEGER NOT NULL DEFAULT 0,    -- cooking smoke: no identity, no S1 (D13)
     confidence     REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
     attributes     TEXT NOT NULL DEFAULT '{{}}'   -- JSON: key -> {{span, value, ...}} (D55)
 );

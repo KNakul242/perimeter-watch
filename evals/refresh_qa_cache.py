@@ -1,5 +1,5 @@
 """Rebuild the dashboard's saved answers (D23) from the current extraction and rules.
-Writes ONLY the suggested questions and the summary, so no answer from older data survives.
+Writes ONLY the suggested questions, so no answer from older data survives.
 With --missing, answers only questions not yet cached (same data) and keeps the rest.
 Usage: set -a; . ./.env; set +a; python -m evals.refresh_qa_cache [--missing]
 """
@@ -18,7 +18,7 @@ def main() -> None:
     rebuild.rebuild(conn, paths.EXTRACTION_CACHE, config.EXTRACTION_MODEL, config.PROMPT_VERSION)
     missing_only = "--missing" in sys.argv
     llm, cache = agent.default_chain(), (agent.load_cache() if missing_only else {})
-    for q in [*agent.SUGGESTED_QUESTIONS, agent.SUMMARY_QUESTION]:
+    for q in agent.SUGGESTED_QUESTIONS:  # the banner is built from the alert cards, no LLM
         if missing_only and agent.cache_key(q) in cache:
             continue
         for attempt in range(3):

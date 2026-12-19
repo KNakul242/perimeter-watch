@@ -14,6 +14,14 @@ from perimeter_watch import agent, config, ingest, paths, rebuild, store
 GT = paths.REPO_ROOT / "data" / "scenario" / "ground_truth" / "ground_truth.json"
 
 
+TRAPS = paths.REPO_ROOT / "evals" / "traps.toml"
+
+
+def trap_violations(answer: str) -> list[str]:
+    """Same check the agent enforces, so the eval measures what ships (D19)."""
+    return agent.answer_violations(answer)
+
+
 def f1(cited: list[int], expected: list[int]) -> float:
     c, e = set(cited), set(expected)
     if not c or not e:
@@ -60,6 +68,16 @@ def main() -> None:
             flush=True,
         )
         time.sleep(1)
+    traps = []
+    for t in tomllib.load(open(TRAPS, "rb"))["trap"]:
+        res = _ask(conn, t["question"], llm)
+        bad = trap_violations(res.text)
+        missing = [f for f in t.get("must_cite", []) if f not in res.cited_frames]
+        ok = not bad and not missing
+        traps.append({"question": t["question"], "pass": ok, "violations": bad,
+                      "missing_citations": missing, "cited": res.cited_frames,
+                      "provider": res.provider, "answer": res.text})  # fmt: skip
+        print(f"{'TRAP OK ' if traps[-1]['pass'] else 'TRAP FAIL'} {t['question']}", flush=True)
     n = len(rows)
     report = {
         "queries": n,
@@ -71,6 +89,8 @@ def main() -> None:
         "cited_frames_f1": round(sum(r["f1"] for r in rows) / n, 3),
         "latency_s_p50": sorted(r["seconds"] for r in rows)[n // 2],
         "thresholds": th,
+        "traps_passed": sum(t["pass"] for t in traps),
+        "traps": traps,
         "rows": rows,
     }
     (paths.REPO_ROOT / "evals" / "results" / "queries.json").write_text(
