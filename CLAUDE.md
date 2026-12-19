@@ -35,7 +35,8 @@ Kept by you, written at the point of use, not afterwards from memory (DEVELOPMEN
 
 Update this section at each merge into `develop`: phase, branch, what works, what blocks. Keep it to a few lines; details belong in the logs.
 
-- Phase 0A (`feature/bootstrap`) not started. Only the signed-off data and tooling in `data/scenario/` exist; no app, tests or linter yet.
+- Phase 0A done: skeleton, tests, bare app live at https://perimeter-watch.streamlit.app/ from `main`. LLM provider not yet confirmed (proposal in the experiment log); no API key on the host.
+- Phase 1 (`feature/storage-ingest`) in progress. Schema follows D4 as amended by D62.
 
 ## Hard rules that are easy to break by accident
 
