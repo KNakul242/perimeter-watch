@@ -18,17 +18,18 @@ PRESETS = {
 }
 
 
-def patrol_ts(hhmm: str) -> str:
+def patrol_ts(hhmm: str, frames_path=None) -> str:
     """HH:MM on the patrol clock -> ISO ts (times before the first frame's time of day roll to
     the next day, since a patrol runs past midnight)."""
-    first = datetime.fromisoformat(next(ingest.read_frames(paths.FRAMES))["ts"])
+    first = datetime.fromisoformat(next(ingest.read_frames(frames_path or paths.FRAMES))["ts"])
     hh, mm = (int(x) for x in hhmm.split(":"))
     t = first.replace(hour=hh, minute=mm, second=0)
     return (t if t.time() >= first.time().replace(second=0) else t + timedelta(days=1)).isoformat()
 
 
 class PatrolSession:
-    def __init__(self):
+    def __init__(self, scenario: "paths.Scenario | None" = None):
+        self.scenario = scenario or paths.default_scenario()
         self.reset()
 
     def reset(self) -> None:
@@ -38,9 +39,10 @@ class PatrolSession:
         # Streamlit runs only one script run at a time per session.
         self.conn = store.connect(":memory:", check_same_thread=False)
         store.init_schema(self.conn)
-        pipe = live.LivePipeline(self.conn, None, paths.EXTRACTION_CACHE,
-                                 allowlist=config.load_allowlist())  # fmt: skip
-        self._gen = live.stream_events(pipe)
+        sc = self.scenario
+        pipe = live.LivePipeline(self.conn, None, sc.extraction_cache,
+                                 allowlist=config.load_allowlist(sc.allowlist))  # fmt: skip
+        self._gen = live.stream_events(pipe, sc.frames, sc.telemetry)
         self._pending: live.Event | None = None
         self.done = False
         self.frames_seen = 0
@@ -82,7 +84,7 @@ class PatrolSession:
 
     def jump_to(self, hhmm: str) -> None:
         """Process everything before HH:MM silently, stopping just before that time."""
-        target = patrol_ts(hhmm)
+        target = patrol_ts(hhmm, self.scenario.frames)
         if self.last_ts is not None and target <= self.last_ts:
             self.reset()
         while (e := self._peek()) is not None and e.ts < target:

@@ -40,6 +40,7 @@ _drop_stale_package()
 from perimeter_watch import (  # noqa: E402 (after the stale-module check)
     agent,
     config,
+    paths,
     patrol,
     queries,
     replay,
@@ -60,19 +61,25 @@ RULE_NAMES = rules.ALERT_NAMES
 SUGGESTED = agent.SUGGESTED_QUESTIONS
 
 
+# Scenario (D73): every tab reads the chosen scenario's input, cache and database. Caches and
+# database paths are keyed by scenario, so the two can never mix.
+SCENARIOS = paths.scenarios()
+SC_NAME = st.sidebar.selectbox("Scenario", list(SCENARIOS), key="scenario",
+                               format_func=lambda k: SCENARIOS[k].label)  # fmt: skip
+SC = SCENARIOS[SC_NAME]
 # Keyed on a build id: Streamlit keeps cache_resource across redeploys in the same process, so
 # keying only on the function's source served a database built by older code (I-014).
-BUILD = startup.build_id()
+BUILD = startup.scenario_build_id(SC)
 
 
-@st.cache_resource  # once per server process and build (D59)
-def _runtime(build: str) -> startup.Runtime:
-    return startup.run()
+@st.cache_resource  # once per server process, build and scenario (D59)
+def _runtime(build: str, scenario: str) -> startup.Runtime:
+    return startup.run(SCENARIOS[scenario])
 
 
 @st.cache_resource
-def _conn(build: str):
-    return store.connect_readonly(_runtime(build).db_path)
+def _conn(build: str, scenario: str):
+    return store.connect_readonly(_runtime(build, scenario).db_path)
 
 
 @st.cache_resource
@@ -98,7 +105,7 @@ def _viewer() -> str:
 def ask(question: str) -> agent.Result:
     """Cached answers are free; a live question passes the rate limits first and is charged
     the provider requests it actually made (D23)."""
-    cache = agent.load_cache()
+    cache = agent.load_cache() if SC_NAME == "default" else {}  # saved answers: default only
     live = agent.cache_key(question) not in cache
     if live:
         ok, reason = _limiter().allow(_viewer(), time.time())
@@ -107,7 +114,7 @@ def ask(question: str) -> agent.Result:
                                 source="rate_limited")  # fmt: skip
     lim = _limiter()
     chain = agent.default_chain(secrets=_secrets(), cerebras_allowed=lim.remaining(time.time()) > 0)
-    res = agent.answer(_conn(BUILD), question, llm=chain, cache=cache)
+    res = agent.answer(_conn(BUILD, SC_NAME), question, llm=chain, cache=cache)
     if live:
         lim.charge(res.provider_calls.get("cerebras", 0), time.time())
     return res
@@ -128,8 +135,8 @@ def show_answer(res: agent.Result) -> None:
                                        if res.cited_frames else ""))  # fmt: skip
     if res.cited_frames:
         with st.expander("Cited frames"):
-            rows = [_conn(BUILD).execute("SELECT * FROM frame_context WHERE frame_id = ?", (f,))
-                    .fetchone() for f in res.cited_frames]  # fmt: skip
+            q = "SELECT * FROM frame_context WHERE frame_id = ?"
+            rows = [_conn(BUILD, SC_NAME).execute(q, (f,)).fetchone() for f in res.cited_frames]
             st.dataframe(
                 pd.DataFrame([{"frame": r["frame_id"], "time": r["ts"][5:16].replace("T", " "),
                                "zone": r["zone"], "caption": r["caption"]} for r in rows]),
@@ -152,7 +159,7 @@ def evidence(alert_id: int) -> None:
     """Why it fired (D2a). Consecutive telemetry readings collapse to first, last and count."""
     tag = {"observed": ":blue-background[👁 observed]", "derived": ":violet-background[⚙ derived]",
            "inferred": ":orange-background[✨ inferred]"}  # fmt: skip
-    items = queries.evidence_chain(_conn(BUILD), alert_id)
+    items = queries.evidence_chain(_conn(BUILD, SC_NAME), alert_id)
     i = 0
     while i < len(items):
         item = items[i]
@@ -188,11 +195,11 @@ def evidence(alert_id: int) -> None:
 
 
 @st.cache_data(show_spinner=False)
-def _replay_diff(loiter_passes: int, battery_pct: int, build: str) -> dict:
+def _replay_diff(loiter_passes: int, battery_pct: int, build: str, scenario: str) -> dict:
     t = dataclasses.replace(config.THRESHOLDS, loiter_min_passes=loiter_passes,
                             battery_low_pct=battery_pct)  # fmt: skip
-    shipped = replay.run(config.THRESHOLDS)
-    return replay.diff(shipped, replay.run(t))
+    sc = SCENARIOS[scenario]
+    return replay.diff(replay.run(config.THRESHOLDS, sc), replay.run(t, sc))
 
 
 def replay_panel() -> None:
@@ -204,7 +211,7 @@ def replay_panel() -> None:
                           key="replay-passes")  # fmt: skip
         battery = b.slider("Drone safety: low-battery threshold (%)", 10, 40, t.battery_low_pct,
                            key="replay-battery")  # fmt: skip
-        d = _replay_diff(passes, battery, BUILD)
+        d = _replay_diff(passes, battery, BUILD, SC_NAME)
         if not any(d.values()):
             st.caption("Same alerts as the shipped configuration.")
             return
@@ -259,7 +266,7 @@ def alerts_tab(conn) -> None:
 
 def ask_tab() -> None:
     st.write("Ask about the patrol. Answers cite the frames they rely on.")
-    saved = agent.load_cache()
+    saved = agent.load_cache() if SC_NAME == "default" else {}
     offered = [q for q in SUGGESTED if agent.cache_key(q) in saved]  # only instant answers
     cols = st.columns(2)
     for i, q in enumerate(offered):
@@ -281,6 +288,20 @@ def ask_tab() -> None:
         show_answer(answers[asked])
 
 
+@st.cache_data
+def _thumbnails_for(images_dir: str) -> dict[int, str]:
+    import base64
+
+    out = {}
+    for n, img in enumerate(sorted(Path(images_dir).glob("*.jpg")), 1):
+        out[n] = "data:image/jpeg;base64," + base64.b64encode(img.read_bytes()).decode()
+    return out
+
+
+def _thumbnails() -> dict[int, str]:
+    return _thumbnails_for(str(SC.images_dir))
+
+
 def _frames_table(frames: list[dict], conn) -> None:
     if not frames:
         st.info("No frames with activity match. That doesn't prove nothing happened: "
@@ -292,7 +313,9 @@ def _frames_table(frames: list[dict], conn) -> None:
     caps = {
         r["frame_id"]: r["caption"] for r in conn.execute("SELECT frame_id, caption FROM frames")
     }
+    thumbs = _thumbnails() if SC.images_dir else {}
     st.dataframe(pd.DataFrame([{
+        **({"image": thumbs.get(f["frame_id"])} if thumbs else {}),
         "frame": f["frame_id"], "time": f"{f['date'][5:]} {f['time']}",
         "zone": zone_label(f["zone"]),
         "objects": "; ".join(o["description"] for o in f["objects"]) or (f.get("note") or ""),
@@ -301,7 +324,9 @@ def _frames_table(frames: list[dict], conn) -> None:
             "no telemetry" if flags[f["frame_id"]]["telemetry_missing"] else "",
             "poor visibility" if flags[f["frame_id"]]["visibility"] == "poor" else ""])),
         "caption": caps[f["frame_id"]],
-    } for f in frames]), hide_index=True, use_container_width=True)  # fmt: skip
+    } for f in frames]), hide_index=True, use_container_width=True,
+       column_config=(
+           {"image": st.column_config.ImageColumn("frame image")} if thumbs else None))  # fmt: skip
 
 
 def frames_tab(conn) -> None:
@@ -350,8 +375,14 @@ def about_tab(rt: startup.Runtime) -> None:
         "**What 'not seen' means.** The drone patrols, so each zone is in view only now and "
         "then. Absence counts only when the zone was in clear view; fog confirms nothing.\n\n"
     )
-    st.markdown("**Scores** (on the development scenario, not proof of generalization): "
-                + scores.summary())  # fmt: skip
+    if SC_NAME == "real_clip":
+        st.markdown("**Real clip:** zone inferred from the image as a stand-in for GPS + "
+                    "geofence; telemetry synthetic; no ground truth, no scores. Captions by a "
+                    "vision model (LLaVA-Llama3 8B), one frame per second; source and licence "
+                    "in `data/real_clip/SOURCE.md` (Pexels licence).")  # fmt: skip
+    else:
+        st.markdown("**Scores** (on the development scenario, not proof of generalization): "
+                    + scores.summary())  # fmt: skip
     c = rt.counts
     st.caption(f"Rebuilt at startup with no model call: {c['frames']} frames, "
                f"{c['telemetry']} telemetry readings, {c['observations']} observations, "
@@ -368,13 +399,15 @@ TIMING_NOTE = "cached extraction; live extraction p50 1.9 s / p95 6.8 s on a lap
 
 
 def _patrol() -> patrol.PatrolSession:
-    if st.session_state.get("patrol_build") != BUILD:  # a session from older code: start over
-        st.session_state.pop("patrol", None)
-        st.session_state["patrol_build"] = BUILD
-    if "patrol" not in st.session_state:
-        st.session_state["patrol"] = patrol.PatrolSession()
+    key = f"patrol::{SC_NAME}"  # one session per scenario
+    if st.session_state.get(f"{key}::build") != BUILD:  # older code or data: start over
+        st.session_state.pop(key, None)
+        st.session_state[f"{key}::build"] = BUILD
+    if key not in st.session_state:
+        st.session_state[key] = patrol.PatrolSession(SC)
         st.session_state["patrol_playing"] = False
-    return st.session_state["patrol"]
+    st.session_state["patrol"] = st.session_state[key]
+    return st.session_state[key]
 
 
 def _show_frame(e) -> None:
@@ -428,11 +461,12 @@ def patrol_tab() -> None:
         st.session_state["patrol_playing"] = playing = False
     speed = c4.select_slider("Speed (frames per second)", [1, 2, 5, 10], value=2,
                              key="patrol-speed")  # fmt: skip
-    j1, j2 = st.columns([3, 1])
-    preset = j1.selectbox("Jump to", list(patrol.PRESETS), key="patrol-preset")
-    if j2.button("Go", key="patrol-go", use_container_width=True):
-        s.jump_to(patrol.PRESETS[preset])
-        st.session_state["patrol_last"] = []
+    if SC_NAME == "default":  # the presets are times in the text patrol
+        j1, j2 = st.columns([3, 1])
+        preset = j1.selectbox("Jump to", list(patrol.PRESETS), key="patrol-preset")
+        if j2.button("Go", key="patrol-go", use_container_width=True):
+            s.jump_to(patrol.PRESETS[preset])
+            st.session_state["patrol_last"] = []
     if step:
         st.session_state["patrol_last"] = s.step()
 
@@ -471,11 +505,14 @@ def patrol_tab() -> None:
 
 
 def main() -> None:
-    rt, conn = _runtime(BUILD), _conn(BUILD)
+    rt, conn = _runtime(BUILD, SC_NAME), _conn(BUILD, SC_NAME)
     st.title("Perimeter Watch")
     st.caption("Drone security analyst for one property: alerts with cited evidence, and answers "
                "about past footage.")  # fmt: skip
     st.info(queries.alert_summary(conn)[0])  # from the alert cards, never an LLM (D66)
+    if SC.synthetic_telemetry:
+        st.caption("Real clip: zone inferred from the image as a stand-in for GPS + geofence; "
+                   "telemetry synthetic; no ground truth, no scores.")  # fmt: skip
     counts = dict(
         conn.execute("SELECT severity, count(*) FROM alerts GROUP BY severity").fetchall()
     )

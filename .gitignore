@@ -239,3 +239,8 @@ artifacts/*.building
 
 # Dashboard CSV exports (local only)
 /*_export.csv
+
+# Real clip source video (licensed separately; only sampled frames are committed)
+data/real_clip/source.mp4
+artifacts/**/*.db
+artifacts/**/*.building
