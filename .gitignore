@@ -235,3 +235,4 @@ docs/
 # Pipeline outputs: the database is rebuilt at startup (D58)
 artifacts/*.db
 artifacts/*.db-*
+artifacts/*.building

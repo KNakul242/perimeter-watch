@@ -16,4 +16,9 @@ runtime = _runtime()
 
 st.title("Perimeter Watch")
 st.caption("Drone security analyst: telemetry and frame captions to alerts with cited evidence.")
-st.info(f"Bootstrap build. Site config loaded: {len(runtime.allowlist)} known vehicles.")
+c = runtime.counts
+st.info(
+    f"Ingested {c['frames']} frames and {c['telemetry']} telemetry readings; "
+    f"{c['telemetry_missing']} frames without earlier telemetry. "
+    f"Site config: {len(runtime.allowlist)} known vehicles."
+)
