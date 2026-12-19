@@ -37,7 +37,7 @@ def test_query_score_quoted_only_when_measured_on_current_prompt(tmp_path):
         {"queries": 15, "answer_accuracy": 0.8, "cited_frames_f1": 0.724,
          "prompt_version": "v4"}))  # fmt: skip
     text = scores.summary(tmp_path, prompt_version="v4")
-    assert "12 of 15 accurate" in text and "0.72" in text
+    assert "12 of 15 accurate" in text and "0.724" in text  # never rounded up past a threshold
 
 
 def test_query_score_is_labelled_with_provider(tmp_path):
@@ -50,3 +50,15 @@ def test_query_score_is_labelled_with_provider(tmp_path):
 def test_summary_says_not_measured_when_missing(tmp_path):
     text = scores.summary(tmp_path, prompt_version="v9")
     assert "not measured" in text
+
+
+def test_query_misses_listed_with_reasons(tmp_path):
+    rows = [{"question": "A?", "accurate": False}, {"question": "B?", "accurate": True}]
+    (tmp_path / "queries.json").write_text(json.dumps(
+        {"queries": 2, "answer_accuracy": 0.5, "cited_frames_f1": 0.5, "prompt_version": "v4",
+         "rows": rows}))  # fmt: skip
+    reasons = tmp_path / "q.toml"
+    reasons.write_text('[[miss]]\nquestion = "A?"\nreason = "why A"\n'
+                       '[[miss]]\nquestion = "B?"\nreason = "why B"\n')  # fmt: skip
+    text = scores.summary(tmp_path, prompt_version="v4", query_reasons=reasons)
+    assert "Misses: A? (why A)" in text and "why B" not in text

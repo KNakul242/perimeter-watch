@@ -39,3 +39,24 @@ def diff(shipped: list[dict], replayed: list[dict]) -> dict[str, list[dict]]:
             if k in b and pick(a[k]) != pick(b[k])
         ],  # fmt: skip
     }
+
+
+LABELS = {"opened_ts": "opened at", "escalated_ts": "escalated at", "closed_ts": "closed at",
+          "severity": "severity", "opened_severity": "opened severity"}  # fmt: skip
+
+
+def _fmt(field: str, value) -> str:
+    if value in (None, ""):
+        return "—"
+    return str(value)[5:16].replace("T", " ") if field.endswith("_ts") else str(value)
+
+
+def describe_change(change: dict) -> str:
+    """'Loitering: opened at 12-19 00:15 → 12-19 00:53; severity warning → critical'."""
+    from perimeter_watch.rules import ALERT_NAMES
+
+    b, a = change["before"], change["after"]
+    parts = [f"{LABELS[k]} {_fmt(k, b[k])} → {_fmt(k, a[k])}"
+             for k in LABELS if b.get(k) != a.get(k)]  # fmt: skip
+    name = ALERT_NAMES.get(change["rule"], change["rule"])
+    return f"{name}: " + ("; ".join(parts) if parts else "wording only")

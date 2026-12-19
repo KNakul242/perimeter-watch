@@ -29,7 +29,7 @@ def test_prompt_forbids_absence_claims_and_rule_ids():
 def test_entity_history_exposes_confirmed_absence(van):
     (e,) = tools.entity_history(van, "van")["entities"]
     (p,) = e["presences"]
-    assert p["zone"] == "garage" and p["last_seen_frame"] == 15
+    assert p["zone"] == "garage" and p["seen_at_frames"] == [15]
     assert p["confirmed_absent_at_frame"] == 19
 
 

@@ -10,6 +10,7 @@ from perimeter_watch import paths
 
 RESULTS = paths.REPO_ROOT / "evals" / "results"
 REASONS = paths.REPO_ROOT / "evals" / "miss_reasons.toml"
+QUERY_REASONS = paths.REPO_ROOT / "evals" / "query_miss_reasons.toml"
 RULE_LABELS = {
     "night_person": "night person", "loitering": "loitering", "repeat_entry": "repeat entry",
     "daily_count": "daily count", "unknown_vehicle_garage": "unknown vehicle at garage",
@@ -34,7 +35,7 @@ def _load(path: Path) -> dict | None:
 
 
 def summary(results: Path = RESULTS, prompt_version: str | None = None,
-            reasons: Path = REASONS) -> str:  # fmt: skip
+            reasons: Path = REASONS, query_reasons: Path = QUERY_REASONS) -> str:  # fmt: skip
     from perimeter_watch import config
 
     pv = prompt_version or config.PROMPT_VERSION
@@ -70,7 +71,7 @@ def summary(results: Path = RESULTS, prompt_version: str | None = None,
                         for p, n in by.items() if p) or "provider not recorded"  # fmt: skip
         parts.append(
             f"Questions ({who}): {round(q['answer_accuracy'] * q['queries'])} of "
-            f"{q['queries']} accurate, cited-frame F1 {q['cited_frames_f1']:.2f}"
+            f"{q['queries']} accurate, cited-frame F1 {q['cited_frames_f1']:.3f}"
             + (
                 f"; trap questions {q['traps_passed']} of {len(q['traps'])} pass"
                 if q.get("traps")
@@ -78,6 +79,15 @@ def summary(results: Path = RESULTS, prompt_version: str | None = None,
             )
             + "."
         )
+        try:
+            with open(query_reasons, "rb") as fh:
+                why = {m["question"]: m["reason"] for m in tomllib.load(fh).get("miss", [])}
+        except (OSError, ValueError):
+            why = {}
+        missed = [r["question"] for r in q.get("rows", []) if not r.get("accurate")]
+        if missed:
+            parts.append("Misses: " + "; ".join(
+                f"{m} ({why[m]})" if m in why else m for m in missed) + ".")  # fmt: skip
     else:  # never quote a score measured on other extraction data
         parts.append(f"Questions: re-run on prompt {pv} pending.")
     return " ".join(parts)
