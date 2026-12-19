@@ -19,7 +19,7 @@ cp .env.example .env                                      # fill in values; neve
 .venv/bin/streamlit run streamlit_app.py
 ```
 
-At startup the app loads the site config and (from phase 1) rebuilds its SQLite database in `artifacts/` from `data/scenario/input/` and the committed extraction cache, with no LLM call.
+At startup the app loads the site config and rebuilds its SQLite database (`artifacts/perimeter.db`) from `data/scenario/input/` and the extraction cache (`artifacts/extraction_cache.jsonl`), with no LLM call. The database is read-only after that.
 
 ## Test and lint
 

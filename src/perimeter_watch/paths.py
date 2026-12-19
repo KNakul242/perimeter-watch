@@ -11,3 +11,4 @@ ALLOWLIST = INPUT_DIR / "allowlist.json"
 
 ARTIFACTS_DIR = REPO_ROOT / "artifacts"
 DB_PATH = ARTIFACTS_DIR / "perimeter.db"
+EXTRACTION_CACHE = ARTIFACTS_DIR / "extraction_cache.jsonl"
