@@ -184,7 +184,7 @@ def main(url: str) -> int:
         page.wait_for_timeout(2000)
         body = f.locator("body").inner_text()
         check("real clip: banner and provenance shown",
-              "Patrol 14:00" in body and "telemetry synthetic" in body, body[:200])  # fmt: skip
+              "Clip 14:00:00" in body and "telemetry synthetic" in body, body[:200])  # fmt: skip
         check("real clip: zone stand-in stated", "stand-in for GPS" in body)
         txt = goto_tab(f, page, "About")
         check(

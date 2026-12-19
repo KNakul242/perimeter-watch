@@ -34,7 +34,7 @@ def _zone(z: str | None) -> str:
 
 
 def _hhmm(ts: datetime) -> str:
-    return ts.strftime("%H:%M" if ts.second == 0 else "%H:%M:%S")
+    return ts.strftime("%H:%M")  # message text; seconds are display-only (clip)
 
 
 def _display(word: str) -> str:

@@ -11,7 +11,7 @@ from perimeter_watch.rules import ALERT_NAMES, describe
 
 
 def _clock(ts: str) -> str:
-    return ts[11:16] if ts[17:19] in ("", "00") else ts[11:19]
+    return ts[11:16]
 
 
 TERMS: dict[str, set[str]] = {
@@ -71,6 +71,7 @@ def _frame(conn, row) -> dict:
     ).fetchall()
     return {
         "frame_id": row["frame_id"], "time": _clock(row["ts"]), "date": row["ts"][:10],
+        "ts": row["ts"],
         "zone": row["zone"],
         "objects": _objects(conn, row["frame_id"]),
         "alerts": [f"{ALERT_NAMES.get(a['rule'], a['rule'])} ({a['severity']})" for a in alerts],

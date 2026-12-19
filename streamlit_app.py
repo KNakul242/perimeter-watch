@@ -72,6 +72,14 @@ SC = SCENARIOS[SC_NAME]
 BUILD = startup.scenario_build_id(SC)
 
 
+SECONDS = SC_NAME == "real_clip"  # the clip's frames are a second apart: show HH:MM:SS
+CLIP_IDENTITY_NOTE = (
+    "This clip's captions give no make or model, so each vehicle sighting can't be matched to "
+    "an earlier one and opens its own alert. That's the identity limit described in the "
+    "report, shown on real footage."
+)
+
+
 def sk(name: str) -> str:
     """Session-state key scoped to the scenario, so state never crosses scenarios (I-027)."""
     return f"{SC_NAME}::{name}"
@@ -145,7 +153,7 @@ def show_answer(res: agent.Result) -> None:
             rows = [_conn(BUILD, SC_NAME).execute(q, (f,)).fetchone() for f in res.cited_frames]
             rows = [r for r in rows if r is not None]  # a cited frame may not exist here
             st.dataframe(
-                pd.DataFrame([{"frame": r["frame_id"], "time": queries.stamp(r["ts"]),
+                pd.DataFrame([{"frame": r["frame_id"], "time": queries.stamp(r["ts"], SECONDS),
                                "zone": r["zone"], "caption": r["caption"]} for r in rows]),
                 hide_index=True, use_container_width=True,
             )  # fmt: skip
@@ -170,7 +178,7 @@ def evidence(alert_id: int) -> None:
     i = 0
     while i < len(items):
         item = items[i]
-        when = queries.clock(item["ts"])
+        when = queries.clock(item["ts"], SECONDS)
         if item["source"] == "telemetry":
             run = [item]
             while i + 1 < len(items) and items[i + 1]["source"] == "telemetry":
@@ -180,7 +188,7 @@ def evidence(alert_id: int) -> None:
             span = (
                 when
                 if len(run) == 1
-                else f"{when}–{queries.clock(run[-1]['ts'])}, {len(run)} readings"
+                else f"{when}–{queries.clock(run[-1]['ts'], SECONDS)}, {len(run)} readings"
             )
             st.markdown(
                 f"{tag[item['kind']]} · telemetry {span} over {zone_label(item['zone'])} · "
@@ -219,9 +227,9 @@ def replay_panel() -> None:
         t = config.THRESHOLDS
         a, b = st.columns(2)
         passes = a.slider("Loitering: minimum patrol passes", 2, 5, t.loiter_min_passes,
-                          key="replay-passes")  # fmt: skip
+                          key=sk("replay-passes"))  # fmt: skip
         battery = b.slider("Drone safety: low-battery threshold (%)", 10, 40, t.battery_low_pct,
-                           key="replay-battery")  # fmt: skip
+                           key=sk("replay-battery"))  # fmt: skip
         d = _replay_diff(passes, battery, BUILD, SC_NAME)
         if not any(d.values()):
             st.caption("Same alerts as the shipped configuration.")
@@ -230,17 +238,19 @@ def replay_panel() -> None:
                    f"{len(d['removed'])} removed, {len(d['changed'])} changed.")  # fmt: skip
         for x in d["added"]:
             name = RULE_NAMES.get(x["rule"], x["rule"])
-            st.markdown(f"➕ **{name}** {queries.stamp(x['opened_ts'])}: "
+            st.markdown(f"➕ **{name}** {queries.stamp(x['opened_ts'], SECONDS)}: "
                         f"{x['message']}")  # fmt: skip
         for x in d["removed"]:
             name = RULE_NAMES.get(x["rule"], x["rule"])
-            st.markdown(f"➖ **{name}** {queries.stamp(x['opened_ts'])}: "
+            st.markdown(f"➖ **{name}** {queries.stamp(x['opened_ts'], SECONDS)}: "
                         f"{x['message']}")  # fmt: skip
         for c in d["changed"]:
             st.markdown(f"✏️ {replay.describe_change(c)}")
 
 
 def alerts_tab(conn) -> None:
+    if SECONDS:
+        st.info(CLIP_IDENTITY_NOTE)
     replay_panel()
     rank = {"critical": 0, "warning": 1, "review": 2, "info": 3}
     rows = sorted(conn.execute("SELECT * FROM alerts ORDER BY opened_ts, alert_id").fetchall(),
@@ -252,7 +262,7 @@ def alerts_tab(conn) -> None:
         with st.container(border=True):
             left, right = st.columns([3, 1])
             left.markdown(f"**{SEVERITY[a['severity']]} · {RULE_NAMES.get(a['rule'], a['rule'])}**")
-            when = queries.stamp(a["opened_ts"])
+            when = queries.stamp(a["opened_ts"], SECONDS)
             right.caption(f"opened {when}" + (f" · {a['zone'].replace('_', ' ')}"
                                               if a["zone"] else ""))  # fmt: skip
             st.write(a["message"])
@@ -260,17 +270,20 @@ def alerts_tab(conn) -> None:
             meta = []
             if a["escalated_ts"]:
                 meta.append(f"escalated {a['opened_severity']} → {a['severity']} at "
-                            f"{queries.clock(a['escalated_ts'])}")  # fmt: skip
+                            f"{queries.clock(a['escalated_ts'], SECONDS)}")  # fmt: skip
             if a["passes"]:
                 meta.append(f"{a['passes']} passes")
-            meta.append(f"closed {queries.clock(a['closed_ts'])}" if a["closed_ts"] else "open")
+            meta.append(
+                f"closed {queries.clock(a['closed_ts'], SECONDS)}" if a["closed_ts"] else "open"
+            )
             st.caption(" · ".join(meta))
             with st.expander("Why it fired — evidence chain", expanded=pos == 0):
                 evidence(a["alert_id"])
             key = sk(f"explain-{a['alert_id']}-{pos}")  # scenario + position: never repeats
             if st.button("Explain with AI", key=f"btn-{key}"):
+                opened = queries.clock(a["opened_ts"], SECONDS)
                 st.session_state[key] = ask(
-                    f"Explain the {a['rule']} alert opened at {queries.clock(a['opened_ts'])} "
+                    f"Explain the {a['rule']} alert opened at {opened} "
                     f"({a['message']}) and what the property owner should do."
                 )
             if key in st.session_state:
@@ -327,7 +340,7 @@ def _frames_table(frames: list[dict], conn) -> None:
     thumbs = _thumbnails() if SC.images_dir else {}
     st.dataframe(pd.DataFrame([{
         **({"image": thumbs.get(f["frame_id"])} if thumbs else {}),
-        "frame": f["frame_id"], "time": f"{f['date'][5:]} {f['time']}",
+        "frame": f["frame_id"], "time": queries.stamp(f["ts"], SECONDS),
         "zone": zone_label(f["zone"]),
         "objects": "; ".join(o["description"] for o in f["objects"]) or (f.get("note") or ""),
         "alerts": ", ".join(f["alerts"]),
@@ -351,12 +364,14 @@ def frames_tab(conn) -> None:
     st.caption("All filters apply together. Times are HH:MM on the patrol clock "
                f"(this patrol: {lo} to {hi}{_midnight(conn)}).")  # fmt: skip
     a, b, c, d = st.columns(4)
-    start = a.text_input("From", lo)
-    end = b.text_input("To", hi)
+    start = a.text_input("From", lo, key=sk("frames-from"))
+    end = b.text_input("To", hi, key=sk("frames-to"))
     zone = c.selectbox("Zone", ["any", "main_gate", "garage", "back_perimeter"],
                        format_func=lambda z: z if z == "any" else zone_label(z),
-                       key="frames-zone")  # fmt: skip
-    term = d.text_input("Object", "", placeholder="truck, white van, person, smoke")
+                       key=sk("frames-zone"))  # fmt: skip
+    term = d.text_input(
+        "Object", "", placeholder="truck, white van, person, smoke", key=sk("frames-object")
+    )
     try:
         out = tools.search_frames(conn, start, end, term, None if zone == "any" else zone)
     except ValueError as e:
@@ -373,7 +388,7 @@ def frames_tab(conn) -> None:
 
 
 def log_tab(conn) -> None:
-    lines = queries.log_lines(conn)
+    lines = queries.log_lines(conn, SECONDS)
     st.caption("One line each time something arrives in a zone, in the brief's log format.")
     st.dataframe(pd.DataFrame([{"frame": x["frame_id"], "log": x["text"]} for x in lines]),
                  hide_index=True, use_container_width=True)  # fmt: skip
@@ -432,7 +447,7 @@ def _show_frame(e) -> None:
     tel = ("no telemetry yet (zone unknown)" if f["telemetry_missing"] else
            f"zone **{(f['zone'] or '?').replace('_', ' ')}** · battery {f['battery_pct']:.0f}% · "
            f"altitude {f['altitude_m']:.0f} m")  # fmt: skip
-    st.markdown(f"**Frame {f['frame_id']} · {queries.stamp(f['ts'])}** · {tel}")
+    st.markdown(f"**Frame {f['frame_id']} · {queries.stamp(f['ts'], SECONDS)}** · {tel}")
     st.markdown(f"> {f['caption']}")
     status = f["status"]
     (st.warning if "not confirmed" in status else st.caption)(f"Visibility: {status}")
@@ -456,7 +471,7 @@ def _feed(s: patrol.PatrolSession) -> None:
             st.markdown(f"**{sev}** · {RULE_NAMES.get(c['rule'], c['rule'])}")
             st.write(c["message"])
             extra = f" · {c['evidence'] - 1} later sighting(s) added" if c["evidence"] > 1 else ""
-            st.caption(f"opened {queries.stamp(c['opened_ts'])}{extra}")
+            st.caption(f"opened {queries.stamp(c['opened_ts'], SECONDS)}{extra}")
 
 
 def patrol_tab() -> None:
@@ -482,7 +497,7 @@ def patrol_tab() -> None:
                              key="patrol-speed")  # fmt: skip
     if SC_NAME == "default":  # the presets are times in the text patrol
         j1, j2 = st.columns([3, 1])
-        preset = j1.selectbox("Jump to", list(patrol.PRESETS), key="patrol-preset")
+        preset = j1.selectbox("Jump to", list(patrol.PRESETS), key=sk("patrol-preset"))
         if j2.button("Go", key="patrol-go", use_container_width=True):
             s.jump_to(patrol.PRESETS[preset])
             st.session_state[sk("patrol_last")] = []
@@ -540,7 +555,10 @@ def main() -> None:
     st.title("Perimeter Watch")
     st.caption("Drone security analyst for one property: alerts with cited evidence, and answers "
                "about past footage.")  # fmt: skip
-    st.info(queries.alert_summary(conn)[0])  # from the alert cards, never an LLM (D66)
+    if SECONDS:  # many alerts on the clip: a count by rule
+        st.info(queries.alert_counts_summary(conn, SECONDS))
+    else:  # one clause per alert card, never an LLM (D66)
+        st.info(queries.alert_summary(conn)[0])
     if SC.synthetic_telemetry:
         st.caption("Real clip: zone inferred from the image as a stand-in for GPS + geofence; "
                    "telemetry synthetic; no ground truth, no scores.")  # fmt: skip

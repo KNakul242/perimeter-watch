@@ -69,7 +69,7 @@ def test_app_switches_scenarios_without_mixing(monkeypatch):
     assert "Patrol 11:00–01:00" in at.info[0].value
     at.sidebar.selectbox(key="scenario").set_value("real_clip").run(timeout=60)
     assert not at.exception
-    assert "Patrol 14:00" in at.info[0].value
+    assert "Clip 14:00:00" in at.info[0].value
     assert not any(b.key and b.key.startswith("sq-") for b in at.button)  # no default answers
     assert any("no ground truth, no scores" in m.value for m in at.markdown)
     at.sidebar.selectbox(key="scenario").set_value("default").run(timeout=60)
@@ -117,14 +117,45 @@ def test_ask_on_text_then_switch_to_real_clip_does_not_crash(monkeypatch):
     assert any("Source: saved answer" in c.value for c in at.caption)  # text answer kept
 
 
-def test_clip_times_show_seconds():
+def test_seconds_only_on_the_clip():
     from perimeter_watch import queries
 
-    assert queries.clock("2026-12-20T14:00:07") == "14:00:07"
-    assert queries.clock("2026-12-18T12:00:00") == "12:00"  # whole minutes unchanged
+    assert queries.clock("2026-12-20T14:00:07", seconds=True) == "14:00:07"
+    assert queries.clock("2026-12-18T15:07:30") == "15:07"  # text: HH:MM, as on main
+    text = queries.alert_summary(store.connect_readonly(startup.run().db_path))[0]
+    assert "15:07 (telemetry)" in text and "00:35 (telemetry)" in text and "15:07:30" not in text
     conn = store.connect_readonly(startup.run(REAL).db_path)
-    banner = queries.alert_summary(conn)[0]
-    assert "14:00–14:00:18" in banner or "14:00–14:00:1" in banner
+    msgs = [r[0] for r in conn.execute("SELECT message FROM alerts")]
+    assert all("14:00:" not in m for m in msgs)  # rule text unchanged; seconds are display-only
+
+
+def test_clip_banner_counts_by_rule():
+    from perimeter_watch import queries
+
+    conn = store.connect_readonly(startup.run(REAL).db_path)
+    text = queries.alert_counts_summary(conn, seconds=True)
+    assert "21 unknown vehicle at garage" in text and "1 identity review" in text
+    assert "14:00:00–14:00:18" in text and text.count(";") == 0
+
+
+def test_clip_alerts_tab_explains_the_identity_limit(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    at = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    at.sidebar.selectbox(key="scenario").set_value("real_clip").run(timeout=60)
+    assert any("captions give no make or model" in i.value for i in at.info)
+    assert any("21 unknown vehicle at garage, 1 identity review" in i.value for i in at.info)
+
+
+def test_filters_and_sliders_do_not_carry_across_scenarios(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    at = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    at.selectbox(key="default::frames-zone").set_value("garage").run(timeout=60)
+    at.slider(key="default::replay-passes").set_value(4).run(timeout=60)
+    at.sidebar.selectbox(key="scenario").set_value("real_clip").run(timeout=60)
+    assert at.selectbox(key="real_clip::frames-zone").value == "any"
+    assert at.slider(key="real_clip::replay-passes").value == 2
 
 
 def test_no_state_crosses_scenarios_in_either_direction(monkeypatch):
