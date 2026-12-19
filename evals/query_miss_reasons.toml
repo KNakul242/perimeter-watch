@@ -1,0 +1,18 @@
+# One-line analysis per ground-truth question, shown in the About tab only when that question
+# misses in the latest evals/results/queries.json. Human-written; update with each eval change.
+
+[[miss]]
+question = "When was the gate obstructed?"
+reason = "real miss: no obstruction alert exists under prompt v4 (S3, D69)"
+
+[[miss]]
+question = "Show all events involving the gardener"
+reason = "not answerable from the captions: none says 'gardener'"
+
+[[miss]]
+question = "Show all sightings of the lookalike pickup"
+reason = "real miss: listed every pickup instead of the make-less one"
+
+[[miss]]
+question = "Show all hazard events"
+reason = "answer correct, but failed on cited-frame overlap (extra citations)"

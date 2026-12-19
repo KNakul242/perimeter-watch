@@ -209,7 +209,12 @@ class Rules:
                         (cand,),
                     ).fetchone()[0]
                     if last is not None:
-                        note = f"candidate: earlier sighting of entity {cand}"
+                        f_id = self.conn.execute(
+                            "SELECT frame_id FROM observations WHERE observation_id = ?",
+                            (last,),
+                        ).fetchone()[0]
+                        letter = "ABCDEFGH"[o.candidates.index(cand) % 8]
+                        note = f"earlier sighting (frame {f_id}, person {letter})"
                         amb_ev.append(("observation", last, "derived", note))
                 self._raise(
                     "ambiguous_review", key, "review", f.ts,
@@ -283,7 +288,7 @@ class Rules:
                 self._raise(
                     "repeat_entry", f"repeat_entry:{o.entity_id}:{p['event_id']}", sev, f.ts,
                     f"{desc} ({who}) re-entered {_zone(f.zone)} at {_hhmm(f.ts)}, "
-                    f"{gap:.0f} min after it was confirmed gone.",
+                    f"{gap:.0f} min after it was last seen there.",
                     "Note the movement; no action needed for a registered vehicle."
                     if known else "Find out why an unregistered vehicle keeps returning.",
                     ev + prior, frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
@@ -298,7 +303,8 @@ class Rules:
                     f"{desc} entered {n} times today (latest {_zone(f.zone)}, {_hhmm(f.ts)}).",
                     "Logged for the daily record." if known
                     else "Repeated visits by an unregistered vehicle: verify its purpose.",
-                    ev + [("event", e, "derived") for e in self.entry_events[(o.entity_id, day)]],
+                    ev + prior
+                    + [("event", e, "derived") for e in self.entry_events[(o.entity_id, day)]],
                     frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
                 )  # fmt: skip
 

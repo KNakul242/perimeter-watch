@@ -217,10 +217,7 @@ def replay_panel() -> None:
             st.markdown(f"➖ **{RULE_NAMES.get(x['rule'], x['rule'])}** {x['opened_ts'][5:16]}: "
                         f"{x['message']}")  # fmt: skip
         for c in d["changed"]:
-            fields = [k for k in c["before"] if c["before"][k] != c["after"][k] and k != "message"]
-            what = ", ".join(f"{k.replace('_', ' ')} {str(c['before'][k])[5:16] or '—'} → "
-                             f"{str(c['after'][k])[5:16] or '—'}" for k in fields)  # fmt: skip
-            st.markdown(f"✏️ **{RULE_NAMES.get(c['rule'], c['rule'])}**: {what or 'wording'}")
+            st.markdown(f"✏️ {replay.describe_change(c)}")
 
 
 def alerts_tab(conn) -> None:
@@ -454,7 +451,10 @@ def patrol_tab() -> None:
         with left:
             last = st.session_state.get("patrol_last", [])
             for line in patrol.reading_lines(last):
-                st.error(line) if "still open" not in line else st.caption(line)
+                if "still open" in line:
+                    st.caption(line)
+                else:
+                    st.error(line)
             frames = [e for e in last if e.kind == "frame"]
             if frames:
                 _show_frame(frames[-1])
