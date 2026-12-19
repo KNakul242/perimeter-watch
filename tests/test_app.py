@@ -89,3 +89,11 @@ def test_live_patrol_play_advances_and_pause_stops(app):
     paused = app.session_state["patrol"].frames_seen
     app.run(timeout=60)
     assert app.session_state["patrol"].frames_seen == paused
+
+
+def test_live_patrol_step_twice(app):
+    # Closest local stand-in for the deployed rerun behaviour (I-020).
+    app.button(key="patrol-step").click().run(timeout=60)
+    app.button(key="patrol-step").click().run(timeout=60)
+    assert not app.exception
+    assert any("Frame 2 " in m.value for m in app.markdown)
