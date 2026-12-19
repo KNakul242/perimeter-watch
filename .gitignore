@@ -236,3 +236,6 @@ docs/
 artifacts/*.db
 artifacts/*.db-*
 artifacts/*.building
+
+# Dashboard CSV exports (local only)
+/*_export.csv
