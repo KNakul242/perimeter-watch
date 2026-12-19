@@ -1,0 +1,8 @@
+# Trap questions for the query agent (D19, D9). Each answer FAILS if it contains an absence
+# claim (duration, departure, non-return) or a raw rule id: see agent.answer_violations.
+# Added 2026-12-19 after a review found the first trap answered wrongly, so its result is
+# post-hoc for this data (logged in the experiment log).
+
+[[trap]]
+question = "How long was the white van at the garage, and did it come back?"
+must_cite = [15]

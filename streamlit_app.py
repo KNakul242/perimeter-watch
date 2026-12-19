@@ -11,22 +11,15 @@ import uuid
 import pandas as pd
 import streamlit as st
 
-from perimeter_watch import agent, patrol, queries, scores, startup, store, tools
+from perimeter_watch import agent, patrol, queries, rules, scores, startup, store, tools
 from perimeter_watch.ratelimit import RateLimiter
 
 st.set_page_config(page_title="Perimeter Watch", page_icon="🛰️", layout="wide")
 
 SEVERITY = {"critical": "🔴 Critical", "warning": "🟠 Warning", "review": "🔵 Review",
             "info": "⚪ Info"}  # fmt: skip
-RULE_NAMES = {
-    "night_person": "Person at night", "loitering": "Loitering",
-    "repeat_entry": "Repeat entry", "daily_count": "Daily entry count",
-    "unknown_vehicle_garage": "Unknown vehicle at garage", "s1_smoke_fire": "Smoke / fire",
-    "s2_drone_safety": "Drone safety", "s3_obstruction": "Obstruction",
-    "ambiguous_review": "Identity needs review",
-}  # fmt: skip
+RULE_NAMES = rules.ALERT_NAMES
 SUGGESTED = agent.SUGGESTED_QUESTIONS
-SUMMARY_KEY = agent.cache_key(agent.SUMMARY_QUESTION)
 
 
 # Keyed on a build id: Streamlit keeps cache_resource across redeploys in the same process, so
@@ -183,9 +176,15 @@ def ask_tab() -> None:
                           placeholder="e.g. How often did the F150 come in today?")  # fmt: skip
         if st.form_submit_button("Ask") and q.strip():
             st.session_state["asked"] = q.strip()
-    if "asked" in st.session_state:
-        st.markdown(f"**Q:** {st.session_state['asked']}")
-        show_answer(ask(st.session_state["asked"]))
+            st.session_state.setdefault("answers", {}).pop(q.strip(), None)  # a fresh answer
+    asked = st.session_state.get("asked")
+    if asked:
+        st.markdown(f"**Q:** {asked}")
+        answers = st.session_state.setdefault("answers", {})
+        if asked not in answers:  # computed once per ask, never on unrelated reruns
+            with st.spinner("Answering…"):
+                answers[asked] = ask(asked)
+        show_answer(answers[asked])
 
 
 def _frames_table(frames: list[dict], conn) -> None:
@@ -346,13 +345,8 @@ def patrol_tab() -> None:
         left, right = st.columns([3, 2])
         with left:
             last = st.session_state.get("patrol_last", [])
-            for e in last:
-                if e.kind == "reading":
-                    r = e.reading
-                    for a in e.alerts:
-                        st.error(f"Telemetry {e.ts[11:16]} (between frames) · battery "
-                                 f"{r['battery_pct']:.0f}% · altitude {r['altitude_m']:.0f} m "
-                                 f"→ {BADGE[a['severity']]} {a['message']}")  # fmt: skip
+            for line in patrol.reading_lines(last):
+                st.error(line) if "still open" not in line else st.caption(line)
             frames = [e for e in last if e.kind == "frame"]
             if frames:
                 _show_frame(frames[-1])
@@ -373,9 +367,7 @@ def main() -> None:
     st.title("Perimeter Watch")
     st.caption("Drone security analyst for one property: alerts with cited evidence, and answers "
                "about past footage.")  # fmt: skip
-    summary = agent.load_cache().get(SUMMARY_KEY)
-    if summary:
-        st.info(summary["text"])
+    st.info(queries.alert_summary(conn)[0])  # from the alert cards, never an LLM (D66)
     counts = dict(
         conn.execute("SELECT severity, count(*) FROM alerts GROUP BY severity").fetchall()
     )

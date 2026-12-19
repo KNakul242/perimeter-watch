@@ -6,6 +6,7 @@ come from a committed cache, so the app answers them with no LLM call.
 """
 
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -25,6 +26,7 @@ PROVIDERS = {
     "groq": {"url": "https://api.groq.com/openai/v1/chat/completions", "model": "qwen/qwen3.8-27b",
              "key": "GROQ_API_KEY", "max_tokens_field": "max_tokens"},
 }  # fmt: skip
+log = logging.getLogger(__name__)
 MODEL = PROVIDERS["groq"]["model"]  # kept for older eval reports
 GROQ_URL = PROVIDERS["groq"]["url"]
 # Cerebras bills per token: ~3K input + ~400 output tokens per agent request at $0.99/$1.49 per
@@ -49,7 +51,6 @@ SUGGESTED_QUESTIONS = [
     "When was the unknown vehicle at the garage?",
     "Was the main gate clear at 00:25?",
 ]
-SUMMARY_QUESTION = "Summarize the whole patrol in one sentence."
 
 REFUSAL = (
     "I can only answer questions about this property's drone patrol: its footage, telemetry, "
@@ -68,9 +69,13 @@ Rules:
 - A frame marked poor visibility (fog, haze, darkness) proves nothing about its zone: never say
   the zone was empty or clear then. Say you can't confirm it, please check, and cite that frame.
 - Times are HH:MM on the patrol clock; a patrol runs past midnight.
-- Zones: main_gate, garage, back_perimeter. Alert rules: night_person, loitering, repeat_entry,
-  daily_count, unknown_vehicle_garage, s1_smoke_fire, s2_drone_safety, s3_obstruction,
-  ambiguous_review.
+- Zones: main_gate, garage, back_perimeter. The list_alerts rule filter takes these ids:
+  night_person, loitering, repeat_entry, daily_count, unknown_vehicle_garage, s1_smoke_fire,
+  s2_drone_safety, s3_obstruction, ambiguous_review.
+- Zones are only in view on patrol passes. Never state a duration, a departure, or that
+  something didn't return or never happened. Say 'last seen at [frame N]', 'confirmed absent at
+  [frame M]' (only when a tool says so), or 'not seen again in the patrol footage', with
+  citations. Use alert names, never rule ids.
 - Be brief: two to five sentences, or a short list.
 - If the question is not about this property's patrol, reply with exactly the single word
   OFF_TOPIC and nothing else."""
@@ -194,6 +199,7 @@ class ProviderChain:
         self.providers = providers
         self.calls: dict[str, int] = {}
         self.last: str | None = None
+        self.errors: list[str] = []  # why a provider was skipped, for logs and evals
 
     def __call__(self, request: dict) -> dict:
         errors = []
@@ -205,6 +211,8 @@ class ProviderChain:
                 raise  # the model's mistake, not the provider's: the agent corrects and retries
             except Exception as e:  # noqa: BLE001 - any provider failure falls through
                 errors.append(f"{name}: {e}")
+                self.errors.append(f"{name}: {e}"[:300])
+                log.warning("provider %s failed: %s", name, str(e)[:300])
                 continue
             self.last = name
             return msg
@@ -255,7 +263,7 @@ def _frame_ids(obj) -> set[int]:
     found = set()
     if isinstance(obj, dict):
         for k, v in obj.items():
-            if k == "frame_id" and isinstance(v, int):
+            if (k == "frame_id" or k.endswith("_frame")) and isinstance(v, int):
                 found.add(v)
             elif k == "frames" and isinstance(v, list) and all(isinstance(x, int) for x in v):
                 found |= set(v)
@@ -268,6 +276,75 @@ def _frame_ids(obj) -> set[int]:
 
 
 CITE = re.compile(r"\[frame (\d+)\]")
+
+_FRAME_LIST = re.compile(r"\bframes?\s*((?:\[\d+\][\s,]*(?:and\s*)?)+)", re.IGNORECASE)
+_FRAMES_BRACKET = re.compile(r"\[frames\s+([\d,\s–\-and]+)\]", re.IGNORECASE)
+
+
+def normalize_citations(text: str) -> str:
+    """Rewrite common citation variants as [frame N], so grounding sees them: "frames [128]
+    [129]", "[frames 10, 12 and 15]", "[frames 128–131]". A bare "[128]" without the word
+    frame is left alone, so stray numbers never become citations."""
+
+    def expand(spec: str) -> list[int]:
+        ids = []
+        for part in re.split(r",|\band\b", spec):
+            part = part.strip()
+            m = re.fullmatch(r"(\d+)\s*[–-]\s*(\d+)", part)
+            if m and 0 <= int(m[2]) - int(m[1]) <= 50:
+                ids += range(int(m[1]), int(m[2]) + 1)
+            elif part.isdigit():
+                ids.append(int(part))
+        return ids
+
+    text = _FRAMES_BRACKET.sub(lambda m: " ".join(f"[frame {n}]" for n in expand(m[1])), text)
+    return _FRAME_LIST.sub(
+        lambda m: " ".join(f"[frame {n}]" for n in re.findall(r"\[(\d+)\]", m[1])) + " ", text
+    )
+
+
+# Claims a patrolling drone cannot support (D9, D19): absence read as departure or duration.
+ABSENCE_PHRASES = re.compile(
+    r"did not (come back|return)|didn't (come back|return)|never (came back|returned|happened)"
+    r"|was there for|stayed (for|about)|remained (there )?for|\bleft (the|at)\b|has left",
+    re.IGNORECASE,
+)
+
+
+FINAL_STEP = (
+    "Answer now from the tool results above; no more tool calls. Cite the frames you rely on. "
+    "If the evidence is incomplete, say what you can't confirm."
+)
+ABSENCE_RETRY = (
+    "Rewrite your answer. It claims a duration, a departure or a non-return, which patrol "
+    "footage cannot show. Use only 'last seen at [frame N]', 'confirmed absent at [frame M]' "
+    "(if a tool said so) or 'not seen again in the patrol footage'."
+)
+
+
+def answer_violations(text: str) -> list[str]:
+    """Phrases an answer must not contain: absence claims and raw rule ids."""
+    from perimeter_watch.rules import ALERT_NAMES
+
+    found = [m.group(0) for m in ABSENCE_PHRASES.finditer(text)]
+    found += [rid for rid in ALERT_NAMES if rid in text]
+    return found
+
+
+def _names_for_ids(text: str) -> str:
+    from perimeter_watch.rules import ALERT_NAMES
+
+    for rid, name in ALERT_NAMES.items():
+        text = text.replace(rid, name)
+    return text
+
+
+def _drop_absence_sentences(text: str) -> str:
+    kept = [s for s in re.split(r"(?<=[.!?])\s+", text) if not ABSENCE_PHRASES.search(s)]
+    return " ".join(kept).strip() or (
+        "I can't confirm that from the patrol footage: zones are only in view on patrol passes. "
+        "Please check the cited frames or the live view."
+    )
 
 
 def _ground(text: str, allowed: set[int]) -> tuple[str, list[int], list[int]]:
@@ -302,17 +379,22 @@ def answer(conn: sqlite3.Connection, question: str, llm: Callable | None = None,
     allowed: set[int] = set()
     calls: list[dict] = []
     steps = retries = n_calls = 0
+    absence_retry = False
     while steps < MAX_STEPS:
         try:
             n_calls += 1
-            msg = llm({"messages": messages, "tools": TOOL_SPECS, "temperature": 0,
-                       "max_tokens": 700})  # fmt: skip
+            request = {"messages": messages, "temperature": 0, "max_tokens": 700}
+            if steps < MAX_STEPS - 1:
+                request["tools"] = TOOL_SPECS
+            else:  # last step: no more searching, answer from what the tools returned
+                request["messages"] = [*messages, {"role": "user", "content": FINAL_STEP}]
+            msg = llm(request)
         except ToolUseFailed:
             retries += 1
             if retries > MAX_TOOL_RETRIES:
                 break
             names = ", ".join(tools.TOOLS)
-            messages.append({"role": "system", "content": f"That tool does not exist. "
+            messages.append({"role": "user", "content": f"That tool does not exist. "
                              f"Call one of exactly these tools: {names}."})  # fmt: skip
             continue
         except LLMUnavailable:
@@ -345,6 +427,13 @@ def answer(conn: sqlite3.Connection, question: str, llm: Callable | None = None,
         if "OFF_TOPIC" in text:  # only the token maps to the fixed refusal (D18)
             return Result(REFUSAL, source="refusal", tool_calls=calls, llm_calls=n_calls,
                           **provider_info())  # fmt: skip
+        text = normalize_citations(_names_for_ids(text))  # deterministic clean-up
+        if ABSENCE_PHRASES.search(text) and not absence_retry:
+            absence_retry = True  # one correction, then enforce by removal
+            messages.append({"role": "assistant", "content": text})
+            messages.append({"role": "user", "content": ABSENCE_RETRY})
+            continue
+        text = _drop_absence_sentences(text) if ABSENCE_PHRASES.search(text) else text
         text, cited, dropped = _ground(text, allowed)
         return Result(text, cited, dropped, "live", calls, n_calls, **provider_info())
     return Result("I couldn't finish within the step limit; try a narrower question.",

@@ -70,7 +70,13 @@ def summary(results: Path = RESULTS, prompt_version: str | None = None,
                         for p, n in by.items() if p) or "provider not recorded"  # fmt: skip
         parts.append(
             f"Questions ({who}): {round(q['answer_accuracy'] * q['queries'])} of "
-            f"{q['queries']} accurate, cited-frame F1 {q['cited_frames_f1']:.2f}."
+            f"{q['queries']} accurate, cited-frame F1 {q['cited_frames_f1']:.2f}"
+            + (
+                f"; trap questions {q['traps_passed']} of {len(q['traps'])} pass"
+                if q.get("traps")
+                else ""
+            )
+            + "."
         )
     else:  # never quote a score measured on other extraction data
         parts.append(f"Questions: re-run on prompt {pv} pending.")

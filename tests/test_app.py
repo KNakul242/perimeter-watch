@@ -112,3 +112,19 @@ def test_rate_limit_is_per_session(app):
     app.button[-1].click().run(timeout=60)
     assert app.session_state["viewer"] != other.session_state["viewer"]
     assert first in (None, app.session_state["viewer"])
+
+
+def test_live_answer_is_computed_once_not_on_every_rerun(app, monkeypatch):
+    from perimeter_watch import agent
+
+    calls = []
+
+    def fake(conn, q, **kw):
+        calls.append(q)
+        return agent.Result("Answer [frame 15].", [15], source="live", provider="cerebras")
+
+    monkeypatch.setattr(agent, "answer", fake)
+    app.text_input[0].set_value("anything new at the garage?")
+    app.button[-1].click().run(timeout=60)
+    app.button(key="patrol-step").click().run(timeout=60)  # an unrelated rerun
+    assert calls == ["anything new at the garage?"]

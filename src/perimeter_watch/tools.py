@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime, time, timedelta
 
 from perimeter_watch.normalize import normalize
-from perimeter_watch.rules import describe
+from perimeter_watch.rules import ALERT_NAMES, describe
 
 TERMS: dict[str, set[str]] = {
     "truck": {"truck", "pickup"},
@@ -66,7 +66,7 @@ def _frame(conn, row) -> dict:
         "frame_id": row["frame_id"], "time": row["ts"][11:16], "date": row["ts"][:10],
         "zone": row["zone"],
         "objects": _objects(conn, row["frame_id"]),
-        "alerts": [f"{a['rule']} ({a['severity']})" for a in alerts],
+        "alerts": [f"{ALERT_NAMES.get(a['rule'], a['rule'])} ({a['severity']})" for a in alerts],
         "visibility": vis["visibility"] if vis else None,
         "note": POOR_NOTE if vis and vis["visibility"] == "poor" else None,
     }  # fmt: skip
@@ -151,7 +151,8 @@ def list_alerts(conn: sqlite3.Connection, rule: str | None = None, start: str | 
                 "SELECT frame_id FROM frames WHERE ts BETWEEN ? AND ?",
                 (a["opened_ts"], a["closed_ts"] or last))}  # fmt: skip
         out.append({
-            "rule": a["rule"], "severity": a["severity"], "opened": a["opened_ts"][11:16],
+            "alert": ALERT_NAMES.get(a["rule"], a["rule"]), "severity": a["severity"],
+            "opened": a["opened_ts"][11:16],
             "date": a["opened_ts"][:10], "escalated": (a["escalated_ts"] or "")[11:16] or None,
             "closed": (a["closed_ts"] or "")[11:16] or None, "zone": a["zone"],
             "message": a["message"], "recommendation": a["recommendation"],
@@ -172,13 +173,26 @@ def entity_history(conn: sqlite3.Connection, term: str) -> dict:
             continue
         attrs = json.loads(obs[0]["attributes"])
         desc = describe(e["entity_type"], attrs)
-        hay = {normalize("model", t) for t in (desc + " " + e["entity_type"]).lower().split()}
+        values = " ".join(v["value"] for v in attrs.values())  # e.g. body "van", top "red top"
+        hay = {normalize("model", t)
+               for t in f"{desc} {e['entity_type']} {values}".lower().split()}  # fmt: skip
         if not all(w in hay for w in words):
             continue
+        # Coverage facts from the engine (D9): what is known about each stay in a zone. Absence
+        # is stated only where a clear view of the zone confirmed it.
+        presences = [{
+            "zone": ev["zone"], "first_seen_frame": ev["start_frame_id"],
+            "last_seen_frame": ev["end_frame_id"],
+            "confirmed_absent_at_frame": ev["absent_frame_id"],
+            "state": (ev["presence_state"] or "").replace("_", " "),
+        } for ev in conn.execute(
+            "SELECT * FROM events WHERE entity_id = ? AND event_type = 'presence' "
+            "ORDER BY start_frame_id", (e["entity_id"],))]  # fmt: skip
         out.append({
             "description": desc, "type": e["entity_type"], "sightings": e["sighting_count"],
             "entries": e["entry_count"], "frames": [o["frame_id"] for o in obs],
             "first_seen": obs[0]["ts"][11:16], "last_seen": obs[-1]["ts"][11:16],
+            "presences": presences,
         })  # fmt: skip
     return {"term": term, "entities": out}
 

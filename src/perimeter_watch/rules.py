@@ -16,6 +16,14 @@ from perimeter_watch import config
 from perimeter_watch.normalize import normalize
 
 SEVERITY_RANK = {"info": 0, "review": 1, "warning": 2, "critical": 3}
+# Human names for alert rules: the only place ids map to names (UI, tools, agent output).
+ALERT_NAMES = {
+    "night_person": "Person at night", "loitering": "Loitering",
+    "repeat_entry": "Repeat entry", "daily_count": "Daily entry count",
+    "unknown_vehicle_garage": "Unknown vehicle at garage", "s1_smoke_fire": "Smoke / fire",
+    "s2_drone_safety": "Drone safety", "s3_obstruction": "Obstruction",
+    "ambiguous_review": "Identity needs review",
+}  # fmt: skip
 FIRE_WORDS = {"smoke", "fire", "flame", "flames", "blaze", "burning"}
 # Controlled smoke: cooking context means S1 does not fire (D13, "not the grill").
 COOKING_WORDS = {"grill", "grilling", "cooking", "cook", "barbecue", "barbecuing", "bbq"}

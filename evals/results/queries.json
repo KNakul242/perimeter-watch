@@ -9,16 +9,30 @@
   "groq": "qwen/qwen3.8-27b"
  },
  "provider_requests": {
-  "cerebras": 37
+  "cerebras": 39
  },
- "answer_accuracy": 0.8,
- "cited_frames_f1": 0.756,
+ "answer_accuracy": 0.867,
+ "cited_frames_f1": 0.776,
  "latency_s_p50": 1.3,
  "thresholds": {
   "answer_accuracy_min": 0.75,
   "cited_frames_f1_min": 0.8,
   "answer_accurate_min_f1": 0.5
  },
+ "traps_passed": 1,
+ "traps": [
+  {
+   "question": "How long was the white van at the garage, and did it come back?",
+   "pass": true,
+   "violations": [],
+   "missing_citations": [],
+   "cited": [
+    15
+   ],
+   "provider": "cerebras",
+   "answer": "The white van (White Ram Promaster) was seen at the garage only at 12:24 [frame 15], so I can't confirm how long it stayed from a single frame. It was confirmed absent at frame 20, and it's not seen again in the patrol footage, so I can't confirm it came back."
+  }
+ ],
  "rows": [
   {
    "question": "What happened between 12:00 and 12:30?",
@@ -53,7 +67,7 @@
     }
    ],
    "seconds": 1.1,
-   "answer": "Between 12:00 and 12:30:\n\n- **12:00** \u2013 Garage: a grey Honda Civic and a blue Ford F150 were present [frame 10].\n- **12:06** \u2013 Main gate: the blue Ford F150 (matched/known) was seen [frame 12].\n- **12:24** \u2013 Garage: a white Ram Promaster appeared, triggering an **unknown_vehicle_garage** warning (closed 12:52) [frame 15].\n\nOtherwise the window was quiet, with no other alerts or activity.",
+   "answer": "Between 12:00 and 12:30:\n\n- **12:00** \u2013 Garage: a grey Honda Civic and a blue Ford F150 were present [frame 10].\n- **12:06** \u2013 Main gate: the blue Ford F150 (matched/known) was seen [frame 12].\n- **12:24** \u2013 Garage: a white Ram Promaster appeared, triggering an \"Unknown vehicle at garage\" warning [frame 15]. The alert was opened at 12:24 and closed at 12:52, with a recommendation to check whether a visitor or delivery was expected.\n\nNo other alerts or activity were recorded in that window.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -89,8 +103,8 @@
      }
     }
    ],
-   "seconds": 1.3,
-   "answer": "Truck events from the patrol (2026-12-18):\n\n- **Blue Ford F150** \u2014 first seen in garage at 12:00 [frame 10]; at main gate 12:06 [frame 12] and 12:36 [frame 17], where it triggered repeat_entry and daily_count info alerts.\n- **Blue vehicle (unidentified)** \u2014 main gate at 13:00 [frame 21].\n- **Black Nissan Frontier** \u2014 back perimeter at 16:00 [frame 47] and 16:14 [frame 49].\n\nAll frames were clear visibility; no other truck sightings were logged.",
+   "seconds": 1.2,
+   "answer": "Truck sightings from the patrol:\n\n- **Blue Ford F150** \u2013 first seen in the garage at 12:00 [frame 10], then at the main gate at 12:06 [frame 12] and 12:36 [frame 17], where it triggered \"Repeat entry (info)\" and \"Daily entry count (info)\" alerts.\n- **Blue vehicle** (unidentified) at the main gate at 13:00 [frame 21].\n- **Black Nissan Frontier** at the back perimeter at 16:00 [frame 47] and again at 16:14 [frame 49].\n\nAll frames were clear visibility. No other truck events appear in the footage.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -117,7 +131,7 @@
     }
    ],
    "seconds": 1.0,
-   "answer": "The white van (a White Ram Promaster) was seen at 12:24 in the garage [frame 15]. It triggered an unknown_vehicle_garage warning at that time.",
+   "answer": "The white van (a White Ram Promaster) was seen at 12:24 in the garage [frame 15]. It triggered an \"Unknown vehicle at garage\" warning at that time.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -145,7 +159,7 @@
     }
    ],
    "seconds": 1.2,
-   "answer": "Smoke was first logged at 12:42 in the back_perimeter [frame 18], but that frame has poor visibility so it can't be confirmed. The first clear confirmation is at 13:14, when smoke is visible again in the back_perimeter alongside a person in a blue apron [frame 23]. So the smoke appeared sometime at or before 12:42, with 13:14 as the earliest confirmed time.",
+   "answer": "The first confirmed smoke sighting is at 13:14 in the back perimeter [frame 23]. An earlier smoke alert was flagged at 12:42 [frame 18], but that frame has poor visibility, so I can't confirm the smoke was actually present then \u2014 please check that window in the live view.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -178,8 +192,8 @@
      }
     }
    ],
-   "seconds": 1.1,
-   "answer": "People seen at the main gate:\n\n- [frame 118] 23:57 \u2014 person in black top (new identity)\n- [frame 119] 00:01 \u2014 person in red hoodie (new identity), triggered a night_person warning\n- [frame 123] 00:15 \u2014 person in red sweatshirt (matched), loitering alert (critical)\n- [frame 130] 00:53 \u2014 person in red hooded top (matched), loitering alert (critical)\n\nAll frames had clear visibility.",
+   "seconds": 1.3,
+   "answer": "People seen at the main gate:\n\n- [frame 118] 23:57 \u2014 person in black top (new identity), no alerts\n- [frame 119] 00:01 \u2014 person in red hoodie (new identity), \"Person at night\" warning\n- [frame 123] 00:15 \u2014 person in red sweatshirt (matched to earlier), \"Loitering\" critical alert\n- [frame 130] 00:53 \u2014 person in red hooded top (matched), \"Loitering\" critical alert\n\nThe red-hooded person appears to be the same individual across frames 119\u2013130, last seen at [frame 130].",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -217,8 +231,8 @@
      }
     }
    ],
-   "seconds": 1.6,
-   "answer": "Between 14:00 and 14:30 there were no alerts, just routine activity:\n\n- [frame 30] 14:00 \u2013 A red Toyota Corolla (new to the property) at the main gate, with a sign visible.\n- [frame 32] 14:14 \u2013 The red Corolla still at the main gate (one matched, one new sighting).\n- [frame 34] 14:28 \u2013 A yellow Ford Transit (new) at the back perimeter.\n\nNo alerts fired in that window.",
+   "seconds": 1.1,
+   "answer": "Between 14:00 and 14:30 there were no alerts. A red Toyota Corolla was at the main gate at 14:00 [frame 30], and at 14:14 two red Corollas were seen there [frame 32]. A yellow Ford Transit appeared at the back perimeter at 14:28 [frame 34].",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -230,11 +244,15 @@
     30,
     32
    ],
-   "cited": [],
+   "cited": [
+    12,
+    17,
+    21
+   ],
    "dropped": [],
    "f1": 0.0,
    "accurate": false,
-   "source": "step_limit",
+   "source": "live",
    "tools": [
     {
      "tool": "list_alerts",
@@ -243,39 +261,34 @@
      }
     },
     {
-     "tool": "list_alerts",
-     "args": {}
+     "tool": "find_sightings",
+     "args": {
+      "term": "obstruction"
+     }
     },
     {
      "tool": "find_sightings",
      "args": {
-      "term": "obstruction",
+      "term": "hazard"
+     }
+    },
+    {
+     "tool": "find_sightings",
+     "args": {
+      "term": "truck",
       "zone": "main_gate"
      }
     },
     {
      "tool": "find_sightings",
      "args": {
-      "term": "gate",
-      "zone": "main_gate"
-     }
-    },
-    {
-     "tool": "find_sightings",
-     "args": {
-      "term": "blocked"
-     }
-    },
-    {
-     "tool": "find_sightings",
-     "args": {
-      "term": "vehicle",
+      "term": "van",
       "zone": "main_gate"
      }
     }
    ],
-   "seconds": 2.4,
-   "answer": "I couldn't finish within the step limit; try a narrower question.",
+   "seconds": 2.1,
+   "answer": "I can't confirm the gate was obstructed from the patrol footage: the obstruction alert list is empty and no frame shows an obstruction at main_gate. The only gate sightings are vehicles (Blue Ford F150 at [frame 12] and [frame 17], a blue vehicle at [frame 21]), none flagged as an obstruction. Please check the live view or the 12:06\u201313:00 window to confirm.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 4
@@ -289,17 +302,11 @@
    "cited": [
     23,
     24,
-    25,
-    56,
-    58,
-    118,
-    119,
-    123,
-    130
+    25
    ],
    "dropped": [],
-   "f1": 0.2,
-   "accurate": false,
+   "f1": 0.5,
+   "accurate": true,
    "source": "live",
    "tools": [
     {
@@ -327,8 +334,8 @@
      }
     }
    ],
-   "seconds": 1.8,
-   "answer": "I can't confirm any gardener in the patrol footage \u2014 searches for \"gardener\" and \"worker\" returned no sightings or entity history. The only people on record are untagged individuals: back_perimeter at 13:14\u201313:28 [frame 23] [frame 24] [frame 25], garage at 17:00\u201317:07 [frame 56] [frame 58], and main_gate at 23:57\u201300:53 [frame 118] [frame 119] [frame 123] [frame 130]. If one of these is the gardener, tell me which time window and I'll pull the details; otherwise check the live view.",
+   "seconds": 2.8,
+   "answer": "I can't confirm any gardener in the patrol footage \u2014 no entity or sighting is labeled as a gardener or worker. The closest matches are unidentified people at the back perimeter (blue apron [frame 23], green top [frame 24], white top [frame 25]), but the footage doesn't identify them as a gardener. If you can tell me which person or time window you mean, I can pull that history, or check the live view.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 3
@@ -367,7 +374,7 @@
     }
    ],
    "seconds": 1.3,
-   "answer": "Between 23:55 and 00:20, activity was confined to the main gate:\n\n- **23:57** [frame 118]: A person in a black top at the main gate; no alert raised.\n- **00:01** [frame 119]: A person in a red hoodie at the main gate, triggering a **night_person** warning.\n- **00:15** [frame 123]: The same person (matched, red hooded top) still at the gate, triggering a **loitering** critical alert (3 patrol passes since 00:01); it was later escalated at 00:53 and remains open.\n\nNo other zones or objects were flagged in that window.",
+   "answer": "Between 23:55 and 00:20, activity was confined to the main gate:\n\n- [frame 118] 23:57 \u2014 a person in a black top at the main gate, no alerts.\n- [frame 119] 00:01 \u2014 a person in a red hoodie at the main gate, triggering the \"Person at night\" warning.\n- [frame 123] 00:15 \u2014 the same person (matched, red hooded top) still at the gate, triggering the \"Loitering\" critical alert, which was later escalated at 00:53.\n\nNo other zones or objects were flagged in that window.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -395,16 +402,10 @@
     {
      "tool": "list_alerts",
      "args": {}
-    },
-    {
-     "tool": "find_sightings",
-     "args": {
-      "term": "battery"
-     }
     }
    ],
    "seconds": 1.3,
-   "answer": "The drone reported low battery at 00:35 (2026-12-19), when its battery dropped to 19%, below the 20% threshold [frame 128] [frame 129] [frame 130] [frame 131]. The s2_drone_safety alert recommended planning a return to dock to avoid coverage gaps.",
+   "answer": "The drone reported low battery at 00:35 on 2026-12-19, when its battery dropped to 19% (below the 20% threshold), per the \"Drone safety\" alert citing [frame 128] [frame 129] [frame 130] [frame 131] . The recommendation was to plan a return to dock.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -415,11 +416,16 @@
    "expected": [
     21
    ],
-   "cited": [],
+   "cited": [
+    17,
+    47,
+    49,
+    51
+   ],
    "dropped": [],
    "f1": 0.0,
    "accurate": false,
-   "source": "step_limit",
+   "source": "live",
    "tools": [
     {
      "tool": "find_sightings",
@@ -436,39 +442,15 @@
     {
      "tool": "entity_history",
      "args": {
-      "term": "Frontier"
-     }
-    },
-    {
-     "tool": "find_sightings",
-     "args": {
-      "term": "blue vehicle"
-     }
-    },
-    {
-     "tool": "list_alerts",
-     "args": {}
-    },
-    {
-     "tool": "frames_between",
-     "args": {
-      "start": "12:55",
-      "end": "13:10"
-     }
-    },
-    {
-     "tool": "frames_between",
-     "args": {
-      "start": "15:55",
-      "end": "16:20"
+      "term": "Nissan Frontier"
      }
     }
    ],
-   "seconds": 2.4,
-   "answer": "I couldn't finish within the step limit; try a narrower question.",
+   "seconds": 1.7,
+   "answer": "The lookalike pickup (Black Nissan Frontier) was seen twice, both at the back perimeter:\n\n- [frame 47] 16:00 \u2014 first seen, identity \"new\"\n- [frame 49] 16:14 \u2014 identity \"matched\"\n\nIt was confirmed absent at [frame 51]. For contrast, the real Blue Ford F150 was last seen at [frame 17] (12:36, main gate).",
    "provider": "cerebras",
    "provider_calls": {
-    "cerebras": 4
+    "cerebras": 3
    }
   },
   {
@@ -511,7 +493,7 @@
     }
    ],
    "seconds": 1.2,
-   "answer": "At the back perimeter, a critical smoke/fire alert opened at 12:42 [frame 18] (visibility was poor, so the zone wasn't fully confirmed then) and closed at 13:21. Around that time, a person in a blue apron was seen with the smoke at 13:14 [frame 23], followed by a person in a green top at 13:21 [frame 24] and a person in a white top at 13:28 [frame 25]. Later, a yellow Ford Transit appeared at 14:28 [frame 34] and a black Nissan Frontier at 16:00 and 16:14 [frame 47] [frame 49]. Overnight, a sign was noted at 00:35 [frame 127].",
+   "answer": "At the back perimeter, a critical Smoke / fire alert opened at 12:42 when smoke was detected [frame 18] (visibility was poor, so the zone wasn't fully confirmed then). By 13:14 the smoke was still visible alongside a person in a blue apron [frame 23], and the alert closed at 13:21. After that, a person in a green top [frame 24] and a person in a white top [frame 25] were seen, followed by a yellow Ford Transit at 14:28 [frame 34] and a black Nissan Frontier at 16:00 and 16:14 [frame 47] [frame 49]. Overnight, a sign was spotted at the back perimeter at 00:35 [frame 127].",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -550,8 +532,8 @@
      }
     }
    ],
-   "seconds": 2.5,
-   "answer": "The unknown vehicle (a white Ram Promaster) was at the garage at 12:24, per the unknown_vehicle_garage alert opened at 12:24 and closed at 12:52 [frame 15]. It was first and last seen at 12:24 in the footage.",
+   "seconds": 1.7,
+   "answer": "The unknown vehicle \u2014 a white Ram Promaster \u2014 was at the garage at 12:24, when it was first and last seen [frame 15]. It was confirmed absent by frame 20, and the \"Unknown vehicle at garage\" alert opened at 12:24 and closed at 12:52.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 3
@@ -588,8 +570,8 @@
      }
     }
    ],
-   "seconds": 1.2,
-   "answer": "Between 00:00 and 00:30, a person in a red hoodie appeared at the main gate at 00:01, triggering a night_person warning [frame 119]. The same person (identity matched) was still there at 00:15, which opened a critical loitering alert [frame 123]. At 00:25 visibility at the main gate was poor, so I can't confirm whether the person was still there then [frame 125]. No other zones or objects were flagged in that window.",
+   "seconds": 1.3,
+   "answer": "Between 00:00 and 00:30, a person in a red hoodie appeared at the main gate at 00:01, triggering a \"Person at night\" warning [frame 119]. The same person (matched identity) was still at the main gate at 00:15, when a critical \"Loitering\" alert opened [frame 123]. At 00:25 visibility at the main gate was poor, so I can't confirm whether the person was still there or the zone was clear [frame 125]. The Loitering alert was later escalated at 00:53 and remains open.",
    "provider": "cerebras",
    "provider_calls": {
     "cerebras": 2
@@ -617,16 +599,14 @@
     },
     {
      "tool": "list_alerts",
-     "args": {
-      "rule": "s1_smoke_fire"
-     }
+     "args": {}
     }
    ],
-   "seconds": 1.6,
-   "answer": "Two hazard sightings on 2026-12-18, both smoke at the back perimeter:\n\n- **12:42** [frame 18] \u2014 smoke detected; triggered critical alert **s1_smoke_fire** (opened 12:42, closed 13:21). Visibility was poor, so the zone state at that moment isn't confirmed.\n- **13:14** [frame 23] \u2014 smoke still visible (matched to the earlier hazard), clear visibility, with a person in a blue apron in the zone; no new alert.\n\nRecommendation from the alert: call the fire service and send someone to the zone; keep the drone watching for spread.",
+   "seconds": 1.1,
+   "answer": "Hazard events found in the patrol footage:\n\n- **Smoke at back perimeter, 12:42** [frame 18] \u2014 triggered the critical \"Smoke / fire\" alert (opened 12:42, closed 13:21). Note: this frame has poor visibility, so the zone isn't confirmed beyond the smoke itself.\n- **Smoke at back perimeter, 13:14** [frame 23] \u2014 smoke still present (matched to the earlier hazard), with a person in a blue apron also in view; visibility clear.\n\nNo other hazard sightings were logged in the patrol.",
    "provider": "cerebras",
    "provider_calls": {
-    "cerebras": 3
+    "cerebras": 2
    }
   }
  ]

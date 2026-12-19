@@ -7,7 +7,7 @@
    130
   ],
   "provider": "cerebras",
-  "text": "People seen at the main gate:\n\n- [frame 118] 23:57 \u2014 person in black top (new identity)\n- [frame 119] 00:01 \u2014 person in red hoodie (new identity), triggered a night_person warning\n- [frame 123] 00:15 \u2014 person in red sweatshirt (matched), loitering alert (critical)\n- [frame 130] 00:53 \u2014 person in red hooded top (matched), loitering alert (critical)\n\nAll frames had clear visibility."
+  "text": "People seen at the main gate:\n\n- [frame 118] 23:57 \u2014 person in black top (new identity), no alerts\n- [frame 119] 00:01 \u2014 person in red hoodie (new identity), \"Person at night\" warning\n- [frame 123] 00:15 \u2014 person in red sweatshirt (matched to earlier), \"Loitering\" critical alert\n- [frame 130] 00:53 \u2014 person in red hooded top (matched), \"Loitering\" critical alert\n\nThe red-hooded person appears to be the same individual across frames 119\u2013130, last seen at [frame 130]."
  },
  "show all truck events": {
   "cited_frames": [
@@ -19,22 +19,7 @@
    49
   ],
   "provider": "cerebras",
-  "text": "Truck events from the patrol (2026-12-18):\n\n- **Blue Ford F150** \u2014 first seen in garage at 12:00 [frame 10]; at main gate 12:06 [frame 12] and 12:36 [frame 17], where it triggered repeat_entry and daily_count info alerts.\n- **Blue vehicle (unidentified)** \u2014 main gate at 13:00 [frame 21].\n- **Black Nissan Frontier** \u2014 back perimeter at 16:00 [frame 47] and 16:14 [frame 49].\n\nAll frames were clear visibility; no other truck sightings were logged."
- },
- "summarize the whole patrol in one sentence.": {
-  "cited_frames": [
-   15,
-   17,
-   18,
-   23,
-   58,
-   119,
-   123,
-   128,
-   130
-  ],
-  "provider": "cerebras",
-  "text": "The patrol (12:00\u201300:53) logged an unknown white Ram Promaster at the garage [frame 15], a repeat F150 entry at the main gate [frame 17], a critical smoke alert at the back perimeter with people on scene by 13:14 [frame 18] [frame 23], an ambiguous person at the garage [frame 58], and ended with a red-hooded person loitering at the main gate (escalated) [frame 119] [frame 123] [frame 130] plus a low-battery drone warning [frame 128]."
+  "text": "Truck sightings from the patrol:\n\n- **Blue Ford F150** \u2013 first seen in the garage at 12:00 [frame 10], then at the main gate at 12:06 [frame 12] and 12:36 [frame 17], where it triggered \"Repeat entry (info)\" and \"Daily entry count (info)\" alerts.\n- **Blue vehicle** (unidentified) at the main gate at 13:00 [frame 21].\n- **Black Nissan Frontier** at the back perimeter at 16:00 [frame 47] and again at 16:14 [frame 49].\n\nAll frames were clear visibility. No other truck events appear in the footage."
  },
  "was the main gate clear at 00:25": {
   "cited_frames": [
@@ -43,7 +28,7 @@
    130
   ],
   "provider": "cerebras",
-  "text": "I can't confirm the main gate was clear at 00:25 \u2014 the only frame in that window, [frame 125], is marked poor visibility, so the zone isn't confirmed either way. Please check the live view or the 00:20\u201300:30 window directly. For context, the gate had a person present at 00:15 [frame 123] and again at 00:53 [frame 130]."
+  "text": "I can't confirm the main gate was clear at 00:25 \u2014 the only frame covering that time, [frame 125], is marked poor visibility, so the zone isn't confirmed either way. Please check the live view or the cited time window. The nearest clear frames show a person at the gate at 00:15 [frame 123] and again at 00:53 [frame 130]."
  },
  "what happened between 12:00 and 12:30": {
   "cited_frames": [
@@ -52,7 +37,7 @@
    15
   ],
   "provider": "cerebras",
-  "text": "Between 12:00 and 12:30:\n\n- **12:00** \u2013 Garage: a grey Honda Civic and a blue Ford F150 were present [frame 10].\n- **12:06** \u2013 Main gate: the blue Ford F150 (matched/known) was seen [frame 12].\n- **12:24** \u2013 Garage: a white Ram Promaster appeared, triggering an **unknown_vehicle_garage** warning (closed 12:52) [frame 15].\n\nOtherwise the window was quiet, with no other alerts or activity."
+  "text": "Between 12:00 and 12:30:\n\n- **12:00** \u2013 Garage: a grey Honda Civic and a blue Ford F150 were present [frame 10].\n- **12:06** \u2013 Main gate: the blue Ford F150 (matched/known) was seen [frame 12].\n- **12:24** \u2013 Garage: a white Ram Promaster appeared, triggering an \"Unknown vehicle at garage\" warning [frame 15]. The alert was opened at 12:24 and closed at 12:52, with a recommendation to check whether a visitor or delivery was expected.\n\nNo other alerts or activity were recorded in that window."
  },
  "what happened between 23:55 and 00:20": {
   "cited_frames": [
@@ -61,7 +46,7 @@
    123
   ],
   "provider": "cerebras",
-  "text": "Between 23:55 and 00:20, activity was confined to the main gate:\n\n- **23:57** [frame 118]: A person in a black top at the main gate; no alert raised.\n- **00:01** [frame 119]: A person in a red hoodie at the main gate, triggering a **night_person** warning.\n- **00:15** [frame 123]: The same person (matched, red hooded top) still at the gate, triggering a **loitering** critical alert (3 patrol passes since 00:01); it was later escalated at 00:53 and remains open.\n\nNo other zones or objects were flagged in that window."
+  "text": "Between 23:55 and 00:20, activity was confined to the main gate:\n\n- [frame 118] 23:57 \u2014 a person in a black top at the main gate, no alerts.\n- [frame 119] 00:01 \u2014 a person in a red hoodie at the main gate, triggering the \"Person at night\" warning.\n- [frame 123] 00:15 \u2014 the same person (matched, red hooded top) still at the gate, triggering the \"Loitering\" critical alert, which was later escalated at 00:53.\n\nNo other zones or objects were flagged in that window."
  },
  "when did the drone report low battery": {
   "cited_frames": [
@@ -71,20 +56,20 @@
    131
   ],
   "provider": "cerebras",
-  "text": "The drone reported low battery at 00:35 (2026-12-19), when its battery dropped to 19%, below the 20% threshold [frame 128] [frame 129] [frame 130] [frame 131]. The s2_drone_safety alert recommended planning a return to dock to avoid coverage gaps."
+  "text": "The drone reported low battery at 00:35 on 2026-12-19, when its battery dropped to 19% (below the 20% threshold), per the \"Drone safety\" alert citing [frame 128] [frame 129] [frame 130] [frame 131] . The recommendation was to plan a return to dock."
  },
  "when was the unknown vehicle at the garage": {
   "cited_frames": [
    15
   ],
   "provider": "cerebras",
-  "text": "The unknown vehicle (a white Ram Promaster) was at the garage at 12:24, per the unknown_vehicle_garage alert opened at 12:24 and closed at 12:52 [frame 15]. It was first and last seen at 12:24 in the footage."
+  "text": "The unknown vehicle \u2014 a white Ram Promaster \u2014 was at the garage at 12:24, when it was first and last seen [frame 15]. It was confirmed absent by frame 20, and the \"Unknown vehicle at garage\" alert opened at 12:24 and closed at 12:52."
  },
  "when was the white van seen": {
   "cited_frames": [
    15
   ],
   "provider": "cerebras",
-  "text": "The white van (a White Ram Promaster) was seen at 12:24 in the garage [frame 15]. It triggered an unknown_vehicle_garage warning at that time."
+  "text": "The white van (a White Ram Promaster) was seen at 12:24 in the garage [frame 15]. It triggered an \"Unknown vehicle at garage\" warning at that time."
  }
 }
