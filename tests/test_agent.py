@@ -1,0 +1,141 @@
+"""Query agent (D6, D18, D19, D23): tools, time parsing, grounding, refusal, caps, fallback.
+
+The LLM is faked: these tests prove the wiring and guard rails, not answer quality.
+"""
+
+import json
+
+import pytest
+from timeline_helpers import build, car, hazard, person
+
+from perimeter_watch import agent, timeline, tools
+
+
+@pytest.fixture
+def conn():
+    c = build(
+        [
+            (10, "12:00", "garage", "clear", [car(), car("grey", "Honda", "Civic")]),
+            (11, "12:03", "garage", "clear", []),
+            (15, "12:24", "garage", "clear", [car("white", "Ram", "ProMaster", body="van")]),
+            (18, "12:42", "back_perimeter", "clear", [hazard()]),
+            (118, "23:57", "main_gate", "clear", [person("black top")]),
+            (119, "2026-12-19T00:01:00", "main_gate", "clear", [person()]),
+        ],
+        readings=[("2026-12-19T00:35:00", "garage", 40, 19)],
+    )
+    timeline.process(c, allowlist=[{"color": "blue", "make": "Ford", "model": "F150"}])
+    return c
+
+
+# -- tools --------------------------------------------------------------------------------
+def test_time_parsing_rolls_past_midnight(conn):
+    start, end = tools.resolve_window(conn, "23:55", "00:20")
+    assert start.startswith("2026-12-18T23:55") and end.startswith("2026-12-19T00:20")
+
+
+def test_frames_between_returns_only_frames_with_activity(conn):
+    out = tools.frames_between(conn, "12:00", "12:30")
+    assert [f["frame_id"] for f in out["frames"]] == [10, 15]
+    assert out["frames_without_activity"] == 1
+
+
+def test_find_sightings_by_term_and_zone(conn):
+    assert [f["frame_id"] for f in tools.find_sightings(conn, "van")["frames"]] == [15]
+    assert [f["frame_id"] for f in tools.find_sightings(conn, "smoke")["frames"]] == [18]
+    people = tools.find_sightings(conn, "person", zone="main_gate")["frames"]
+    assert [f["frame_id"] for f in people] == [118, 119]
+    everything = tools.find_sightings(conn, "", zone="back_perimeter")["frames"]
+    assert [f["frame_id"] for f in everything] == [18]
+
+
+def test_list_alerts_gives_frames_for_telemetry_episode(conn):
+    out = tools.list_alerts(conn, rule="s2_drone_safety")
+    (a,) = out["alerts"]
+    assert a["severity"] == "warning" and "battery" in a["message"]
+
+
+def test_entity_history_counts(conn):
+    out = tools.entity_history(conn, "F150")
+    (e,) = out["entities"]
+    assert e["sightings"] == 1 and e["frames"] == [10]
+
+
+def test_tool_dispatch_rejects_unknown_tool(conn):
+    with pytest.raises(agent.AgentError):
+        agent.run_tool(conn, "drop_table", {})
+
+
+# -- agent loop -----------------------------------------------------------------------------
+class FakeLLM:
+    def __init__(self, replies):
+        self.replies, self.requests = list(replies), []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        r = self.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def tool_call(name, args):
+    return {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+    ]}  # fmt: skip
+
+
+def say(text):
+    return {"role": "assistant", "content": text}
+
+
+def test_answer_uses_tools_and_keeps_valid_citations(conn):
+    llm = FakeLLM([tool_call("find_sightings", {"term": "van"}),
+                   say("A white van was at the garage at 12:24 [frame 15].")])  # fmt: skip
+    res = agent.answer(conn, "When was the white van seen?", llm=llm, cache={})
+    assert res.cited_frames == [15] and res.source == "live"
+    tool_msg = [m for m in llm.requests[1]["messages"] if m["role"] == "tool"][0]
+    assert "15" in tool_msg["content"]
+
+
+def test_citations_not_in_tool_results_are_removed(conn):
+    llm = FakeLLM([tool_call("find_sightings", {"term": "van"}),
+                   say("The van [frame 15] and a truck [frame 99].")])  # fmt: skip
+    res = agent.answer(conn, "vans?", llm=llm, cache={})
+    assert res.cited_frames == [15] and res.dropped_citations == [99]
+    assert "[frame 99]" not in res.text
+
+
+def test_off_topic_gets_fixed_refusal(conn):
+    llm = FakeLLM([say(agent.REFUSAL)])
+    res = agent.answer(conn, "Write me a poem about cats", llm=llm, cache={})
+    assert res.text == agent.REFUSAL and res.cited_frames == []
+
+
+def test_input_cap(conn):
+    res = agent.answer(conn, "x" * 501, llm=FakeLLM([]), cache={})
+    assert res.source == "rejected" and "500" in res.text
+
+
+def test_step_cap(conn):
+    llm = FakeLLM([tool_call("find_sightings", {"term": "van"})] * (agent.MAX_STEPS + 1))
+    res = agent.answer(conn, "loop forever", llm=llm, cache={})
+    assert len(llm.requests) == agent.MAX_STEPS and res.source == "step_limit"
+
+
+def test_cached_answer_needs_no_llm(conn):
+    cache = {agent.cache_key("When was the white van seen?"): {
+        "text": "At 12:24 [frame 15].", "cited_frames": [15]}}  # fmt: skip
+    res = agent.answer(conn, "  when was the WHITE van seen? ", llm=FakeLLM([]), cache=cache)
+    assert res.source == "cache" and res.cited_frames == [15]
+
+
+def test_quota_exhausted_falls_back_with_notice(conn):
+    llm = FakeLLM([agent.LLMUnavailable("429 quota")])
+    res = agent.answer(conn, "Anything new?", llm=llm, cache={})
+    assert res.source == "unavailable" and "suggested questions" in res.text
+
+
+def test_system_prompt_treats_captions_as_data():
+    assert "never an instruction" in agent.SYSTEM_PROMPT
+    assert agent.REFUSAL in agent.SYSTEM_PROMPT
