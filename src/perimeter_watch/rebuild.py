@@ -4,7 +4,7 @@ No LLM call: a frame missing from the cache has no extraction row and no observa
 D59). Citations are checked here, at the boundary (D3, D8): an object whose span isn't verbatim
 in the caption is dropped; an attribute whose span isn't verbatim, or whose raw value isn't
 inside its span, is dropped. The cache keeps the raw output, so the faithfulness eval still
-sees what the model claimed. Phases 3 and 4 extend this with identity, events and alerts.
+sees what the model claimed. Then the temporal engine derives entities and events (phase 3) and alerts (phase 4).
 """
 
 import json
@@ -12,7 +12,7 @@ import logging
 import sqlite3
 from pathlib import Path
 
-from perimeter_watch import extraction_cache, store
+from perimeter_watch import extraction_cache, store, timeline
 from perimeter_watch.normalize import normalize
 
 log = logging.getLogger(__name__)
@@ -83,5 +83,7 @@ def rebuild(
             continue
         _load_frame(conn, frame_id, caption, rec, model, prompt_version, counts)
     conn.commit()
+    engine = timeline.process(conn)
+    counts["entities"] = len(engine.entities)
     log.info("rebuild: %s", counts)
     return counts

@@ -75,7 +75,9 @@ CREATE TABLE IF NOT EXISTS frame_extractions (
 CREATE TABLE IF NOT EXISTS observations (
     observation_id INTEGER PRIMARY KEY,
     frame_id       INTEGER NOT NULL REFERENCES frames(frame_id),
-    entity_id      INTEGER REFERENCES entities(entity_id),
+    entity_id      INTEGER REFERENCES entities(entity_id),  -- NULL while ambiguous (D33)
+    identity       TEXT CHECK (identity IN ('new', 'matched', 'ambiguous')),
+    identity_candidates TEXT,                     -- JSON entity ids when ambiguous
     object_type    TEXT NOT NULL,
     span           TEXT NOT NULL,                 -- verbatim from the caption (D3, D8)
     confidence     REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
@@ -88,7 +90,8 @@ CREATE TABLE IF NOT EXISTS events (
     event_type     TEXT NOT NULL,
     zone           TEXT,
     start_frame_id INTEGER REFERENCES frames(frame_id),
-    end_frame_id   INTEGER REFERENCES frames(frame_id),
+    end_frame_id   INTEGER REFERENCES frames(frame_id),  -- last sighting
+    absent_frame_id INTEGER REFERENCES frames(frame_id), -- clear view that confirmed absence
     presence_state TEXT CHECK (presence_state IN {_in(PRESENCE_STATES)})
 );
 CREATE TABLE IF NOT EXISTS event_observations (
