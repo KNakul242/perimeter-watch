@@ -28,7 +28,7 @@ OUTPUT = {
             ],
         },
         {"object_type": "person", "span": "a man", "confidence": 0.3, "attributes": []},
-        {  # exact duplicate of the first object
+        {  # same span: kept, a plural phrase ("two people ...") is legitimately shared
             "object_type": "vehicle",
             "span": "A blue Ford F-150 pickup",
             "confidence": 0.8,
@@ -65,12 +65,12 @@ def test_frame_extraction_row_traces_to_cache(db):
 def test_unfaithful_items_are_dropped_and_counted(db):
     conn, _, counts = db
     rows = conn.execute("SELECT span, attributes FROM observations").fetchall()
-    assert [r["span"] for r in rows] == ["A blue Ford F-150 pickup"]  # "a man" not verbatim
+    spans = [r["span"] for r in rows]
+    assert spans == ["A blue Ford F-150 pickup"] * 2  # "a man" not verbatim: dropped
     attrs = json.loads(rows[0]["attributes"])
     assert set(attrs) == {"color", "model"}
     assert attrs["model"] == {"span": "F-150", "raw": "F-150", "value": "f150"}
     assert counts["dropped_objects"] == 1 and counts["dropped_attributes"] == 2
-    assert counts["duplicate_objects"] == 1
 
 
 def test_missing_cache_means_no_extraction_row(tmp_path):

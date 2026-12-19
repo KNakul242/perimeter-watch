@@ -18,8 +18,12 @@ COLOURS = {
 SPELLINGS = {"gray": "grey"}
 
 
+def _singular(token: str) -> str:
+    return token[:-1] if token.endswith("s") and token[:-1] in GARMENTS else token
+
+
 def _tokens(text: str) -> list[str]:
-    return [SPELLINGS.get(t, t) for t in re.findall(r"[a-z0-9\-]+", text.lower())]
+    return [_singular(SPELLINGS.get(t, t)) for t in re.findall(r"[a-z0-9\-]+", text.lower())]
 
 
 def normalize(key: str, raw: str) -> str:

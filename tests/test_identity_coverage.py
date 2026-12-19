@@ -146,3 +146,14 @@ def test_frames_by_object_finds_trucks():
     timeline.process(conn)
     assert [r["frame_id"] for r in queries.frames_by_object(conn, "truck")] == [1, 3]
     assert [r["frame_id"] for r in queries.frames_by_object(conn, "person")] == [4]
+
+
+def test_entity_without_identity_attributes_never_matches():
+    # An empty attribute set must not act as a wildcard (all() over nothing is True).
+    conn = build([
+        (1, "12:00", "main_gate", "clear", [("vehicle", 0.9, {})]),
+        (2, "12:05", "main_gate", "clear", [car()]),
+        (3, "12:10", "main_gate", "clear", [("vehicle", 0.9, {})]),
+    ])  # fmt: skip
+    timeline.process(conn)
+    assert len({r["entity_id"] for r in _obs(conn)}) == 3

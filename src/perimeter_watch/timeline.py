@@ -44,7 +44,7 @@ def _identity_attrs(otype: str, attributes: dict) -> dict[str, str]:
 
 
 def _compatible(entity: Entity, otype: str, attrs: dict, ts: datetime) -> bool:
-    if entity.entity_type != otype or not attrs:
+    if entity.entity_type != otype or not attrs or not entity.attrs:
         return False
     window = config.IDENTITY_WINDOW_MIN.get(otype, config.DEFAULT_IDENTITY_WINDOW_MIN)
     if (ts - entity.last_ts).total_seconds() > window * 60:
