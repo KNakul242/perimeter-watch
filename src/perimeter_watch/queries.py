@@ -3,6 +3,16 @@
 import sqlite3
 
 
+def clock(ts: str, seconds: bool = False) -> str:
+    """HH:MM; HH:MM:SS only where asked (the real clip, whose frames are a second apart)."""
+    return ts[11:19] if seconds else ts[11:16]
+
+
+def stamp(ts: str, seconds: bool = False) -> str:
+    """MM-DD plus clock()."""
+    return f"{ts[5:10]} {clock(ts, seconds)}"
+
+
 def frames_between(conn: sqlite3.Connection, start_ts: str, end_ts: str) -> list[sqlite3.Row]:
     """Frames with their telemetry context, start and end inclusive, in time order."""
     if end_ts < start_ts:
@@ -47,7 +57,7 @@ def frames_by_object(conn: sqlite3.Connection, term: str) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def log_lines(conn: sqlite3.Connection) -> list[dict]:
+def log_lines(conn: sqlite3.Connection, seconds: bool = False) -> list[dict]:
     """The brief's log form (D14): one line each time an entity arrives in a zone,
     e.g. "Blue Ford F150 spotted at garage, 12:00"."""
     import json
@@ -65,7 +75,7 @@ def log_lines(conn: sqlite3.Connection) -> list[dict]:
         desc = describe(r["object_type"], json.loads(r["attributes"]))
         zone = r["zone"].replace("_", " ")
         out.append({"frame_id": r["frame_id"], "ts": r["ts"],
-                    "text": f"{desc} spotted at {zone}, {r['ts'][11:16]}"})  # fmt: skip
+                    "text": f"{desc} spotted at {zone}, {clock(r['ts'], seconds)}"})  # fmt: skip
     return out
 
 
@@ -109,7 +119,23 @@ def evidence_chain(conn: sqlite3.Connection, alert_id: int) -> list[dict]:
     return out
 
 
-def alert_summary(conn: sqlite3.Connection) -> tuple[str, list[str]]:
+def alert_counts_summary(conn: sqlite3.Connection, seconds: bool = False) -> str:
+    """A short banner for feeds with many alerts: counts by rule, not a clause per card."""
+    from perimeter_watch.rules import ALERT_NAMES
+
+    short = {"unknown_vehicle_garage": "unknown vehicle at garage",
+             "ambiguous_review": "identity review"}  # fmt: skip
+    lo, hi = conn.execute("SELECT min(ts), max(ts) FROM frames").fetchone()
+    rows = conn.execute(
+        "SELECT rule, count(*) FROM alerts GROUP BY rule ORDER BY count(*) DESC, rule"
+    ).fetchall()
+    total = sum(n for _, n in rows)
+    parts = ", ".join(f"{n} {short.get(r, ALERT_NAMES.get(r, r).lower())}" for r, n in rows)
+    return (f"Clip {clock(lo, seconds)}–{clock(hi, seconds)}: {total} alert(s)"
+            + (f": {parts}." if parts else "."))  # fmt: skip
+
+
+def alert_summary(conn: sqlite3.Connection, seconds: bool = False) -> tuple[str, list[str]]:
     """The patrol summary: one clause per alert card, in time order, citing only the frames the
     rules tied to that alert. Built from the alerts table, so it can't link alerts the rules
     didn't link or drop one (an LLM-written summary did both)."""
@@ -124,11 +150,11 @@ def alert_summary(conn: sqlite3.Connection) -> tuple[str, list[str]]:
         zone = (a["zone"] or "").replace("_", " ")
         where = f" at {zone}" if zone and zone not in name else ""
         cite = f" [frame {a['opened_frame_id']}]" if a["opened_frame_id"] else " (telemetry)"
-        clause = f"{name}{where} {a['opened_ts'][11:16]}{cite}, {a['opened_severity']}"
+        clause = f"{name}{where} {clock(a['opened_ts'], seconds)}{cite}, {a['opened_severity']}"
         if a["escalated_ts"]:
             esc = f" [frame {a['escalated_frame_id']}]" if a["escalated_frame_id"] else ""
-            clause += f", escalated to {a['severity']} {a['escalated_ts'][11:16]}{esc}"
+            clause += f", escalated to {a['severity']} {clock(a['escalated_ts'], seconds)}{esc}"
         clauses.append(clause)
-    head = f"Patrol {lo[11:16]}–{hi[11:16]}: {len(clauses)} alert(s)"
+    head = f"Patrol {clock(lo, seconds)}–{clock(hi, seconds)}: {len(clauses)} alert(s)"
     text = head + (": " + "; ".join(clauses) + "." if clauses else ".")
     return text, clauses

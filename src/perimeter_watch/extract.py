@@ -164,12 +164,13 @@ def extract_frame(
     }
 
 
-def run(frame_ids: set[int] | None, cache_path: Path = paths.EXTRACTION_CACHE) -> dict[str, int]:
+def run(frame_ids: set[int] | None, cache_path: Path = paths.EXTRACTION_CACHE,
+        frames_path: Path | None = None) -> dict[str, int]:  # fmt: skip
     """Extract frames in time order, skipping ones already cached under the current key."""
     cached = extraction_cache.load_records(cache_path)
     client = ollama_client()
     counts = {"extracted": 0, "skipped": 0, "errors": 0}
-    for f in ingest.read_frames(paths.FRAMES):
+    for f in ingest.read_frames(frames_path or paths.FRAMES):
         if frame_ids is not None and f["frame_id"] not in frame_ids:
             continue
         key = extraction_cache.cache_key(
@@ -189,13 +190,16 @@ def run(frame_ids: set[int] | None, cache_path: Path = paths.EXTRACTION_CACHE) -
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--subset", choices=["dev", "all"], required=True)
+    p.add_argument("--scenario", choices=["default", "real_clip"], default="default")
     args = p.parse_args(argv)
+    sc = paths.scenarios()[args.scenario]
     ids = None
     if args.subset == "dev":
         with open(paths.REPO_ROOT / "evals" / "thresholds.toml", "rb") as f:
             ids = set(tomllib.load(f)["subset"]["dev"])
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stderr)
-    print(json.dumps(run(ids)))
+    sc.extraction_cache.parent.mkdir(parents=True, exist_ok=True)
+    print(json.dumps(run(ids, sc.extraction_cache, sc.frames)))
 
 
 if __name__ == "__main__":
