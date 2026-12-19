@@ -32,7 +32,11 @@ class PatrolSession:
         self.reset()
 
     def reset(self) -> None:
-        self.conn = store.connect(":memory:")
+        # Streamlit may serve each rerun of a session (a click, an auto-play tick) on a different
+        # thread, so this connection must allow use beyond its creating thread (I-020). Safe
+        # without a lock: the database is :memory:, belongs to one browser session, and
+        # Streamlit runs only one script run at a time per session.
+        self.conn = store.connect(":memory:", check_same_thread=False)
         store.init_schema(self.conn)
         pipe = live.LivePipeline(self.conn, None, paths.EXTRACTION_CACHE,
                                  allowlist=config.load_allowlist())  # fmt: skip
