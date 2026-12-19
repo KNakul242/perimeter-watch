@@ -302,3 +302,22 @@ def test_obstruction_alert_cites_every_counted_pass():
         "SELECT o.frame_id FROM alert_evidence e JOIN observations o USING (observation_id) "
         "WHERE e.alert_id = ?", (a["alert_id"],))}  # fmt: skip
     assert frames == {1, 3}
+
+
+def test_evidence_chain_query_resolves_every_link():
+    conn = run(
+        [
+            (1, "2026-12-19T00:01:00", "main_gate", "clear", [person()]),
+            (2, "2026-12-19T00:08:00", "garage", "clear", []),
+            (3, "2026-12-19T00:15:00", "main_gate", "clear", [person()]),
+        ],
+        readings=[("2026-12-19T00:02:00", "garage", 40, 19)],
+    )
+    for a in alerts(conn):
+        chain = queries.evidence_chain(conn, a["alert_id"])
+        assert chain and all(item["kind"] in ("observed", "derived", "inferred") for item in chain)
+        assert all(item["frame_id"] or item["telemetry"] for item in chain)
+    loiter = queries.evidence_chain(conn, alerts(conn, "loitering")[0]["alert_id"])
+    obs = [i for i in loiter if i["source"] == "observation"]
+    assert obs[0]["span"] == "person" and obs[0]["caption"].startswith("frame")
+    assert any(i["source"] == "event" and i["presence_state"] for i in loiter)
