@@ -39,7 +39,7 @@ Update this section at each merge into `develop`: phase, branch, what works, wha
 - Extraction: local `qwen3.5:9b`, prompt v4 (neutral examples, I-012, D69), cache in `artifacts/`. Engine: `timeline.py` (identity, coverage, controlled cooking smoke) + `rules.py`; alert text = templates (D66).
 - Agent: Cerebras `qwen-3.8-27b` first, Groq fallback, then saved answers (D70); keys in `.env` / host secrets. Saved answers: `evals/refresh_qa_cache.py`.
 - Dashboard: Alerts (evidence chain, replay panel), Live patrol (`live.stream_events`, shared with the CLI), Ask, Frames, Log, About (scores from `evals/results`). Two scenarios via the sidebar (D73): text patrol and a real clip (`data/real_clip`, captioned by `adapters/caption_images.py`).
-- Process (D74): work goes to the `staging` branch, deployed at https://perimeter-watch-real-video.streamlit.app/. Nakul runs an independent check there; only after his confirmation is `staging` merged to `develop` and `main` (stable app). Never commit to `main` directly.
+- Process (D74, D75): work goes to the `staging` branch, deployed at https://perimeter-watch-real-video.streamlit.app/. Nakul runs an independent check there; only after his confirmation is `staging` merged to `develop` and `main` (stable app, both scenarios since D75). Never commit to `main` directly.
 - Before calling anything done: `python -m pytest`, then `python e2e/browser_check.py <local URL>` and the deployed URL (the host reuses processes; see I-014, I-015, I-020, I-023, I-027).
 - Rolled-back merges are undone with `git revert`; to bring that code back, revert the reverts first (a plain merge leaves the reverts in effect).
 - Report and video are Nakul's (D51).
