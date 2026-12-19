@@ -1,3 +1,4 @@
 # Runtime dependencies; Streamlit Community Cloud installs from this file.
+# Editable install: paths.REPO_ROOT must resolve to the repo, not site-packages (I-004).
 streamlit==1.68.0
-.
+-e .

@@ -4,7 +4,7 @@ Drone security agent that fuses telemetry with frame captions to raise real-time
 
 ## Setup
 
-Python 3.12+ (developed on 3.13).
+Python 3.12+ (developed on 3.13; the Streamlit Cloud host runs 3.14).
 
 ```bash
 python3 -m venv .venv
@@ -40,4 +40,4 @@ The coverage self-test (`data/scenario/example/run_selftest.sh`) needs GNU sed a
 
 ## Deploy
 
-Streamlit Community Cloud, from `main`, entrypoint `streamlit_app.py`, Python 3.13. Secrets go in the app's secrets settings, never in the repo.
+Streamlit Community Cloud, from `main`, entrypoint `streamlit_app.py`, Python 3.14. Secrets go in the app's secrets settings, never in the repo.
