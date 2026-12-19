@@ -1,0 +1,416 @@
+{
+ "zones": [
+  "main_gate",
+  "garage",
+  "back_perimeter"
+ ],
+ "known_vehicles": [
+  "owner_car",
+  "f150"
+ ],
+ "thresholds": {
+  "night_start": "00:00",
+  "night_end": "05:00",
+  "loiter_min_passes": 2,
+  "loiter_min_minutes": 10,
+  "repeat_window_min": 60,
+  "battery_low_pct": 20,
+  "altitude_min_m": 15
+ },
+ "beats": [
+  {
+   "beat_id": "B1",
+   "rule": "unknown_vehicle_garage",
+   "expect": "no_fire",
+   "gt_ids": [
+    "owner_car"
+   ],
+   "frame_ids": [
+    1
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B7",
+   "rule": "unknown_vehicle_garage",
+   "expect": "fire",
+   "gt_ids": [
+    "van"
+   ],
+   "frame_ids": [
+    5
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B8",
+   "rule": "s1_smoke_fire",
+   "expect": "fire",
+   "gt_ids": [
+    "smoke1"
+   ],
+   "frame_ids": [
+    7
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B8n",
+   "rule": "s1_smoke_fire",
+   "expect": "no_fire",
+   "gt_ids": [
+    "gardener"
+   ],
+   "frame_ids": [
+    12
+   ],
+   "tags": [
+    "grill"
+   ],
+   "note": ""
+  },
+  {
+   "beat_id": "B2",
+   "rule": "repeat_entry",
+   "expect": "fire",
+   "gt_ids": [
+    "f150"
+   ],
+   "frame_ids": [
+    4,
+    6,
+    8
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B2d",
+   "rule": "daily_count",
+   "expect": "fire",
+   "gt_ids": [
+    "f150"
+   ],
+   "frame_ids": [
+    4,
+    8
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B3",
+   "rule": "repeat_entry",
+   "expect": "no_fire",
+   "gt_ids": [
+    "truck2",
+    "f150"
+   ],
+   "frame_ids": [
+    9
+   ],
+   "tags": [
+    "lookalike"
+   ],
+   "note": ""
+  },
+  {
+   "beat_id": "B6",
+   "rule": "repeat_entry",
+   "expect": "no_fire",
+   "gt_ids": [
+    "truck2"
+   ],
+   "frame_ids": [
+    9,
+    10,
+    11
+   ],
+   "tags": [
+    "coverage_gap"
+   ],
+   "note": ""
+  },
+  {
+   "beat_id": "B6d",
+   "rule": "daily_count",
+   "expect": "no_fire",
+   "gt_ids": [
+    "truck2"
+   ],
+   "frame_ids": [
+    9,
+    11
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B10",
+   "rule": "s3_obstruction",
+   "expect": "fire",
+   "gt_ids": [
+    "car_block"
+   ],
+   "frame_ids": [
+    13,
+    15
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B10n",
+   "rule": "s3_obstruction",
+   "expect": "no_fire",
+   "gt_ids": [
+    "delivery"
+   ],
+   "frame_ids": [
+    16
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B9",
+   "rule": "s2_drone_safety",
+   "expect": "fire",
+   "gt_ids": [],
+   "frame_ids": [
+    17
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B9n",
+   "rule": "s2_drone_safety",
+   "expect": "no_fire",
+   "gt_ids": [],
+   "frame_ids": [
+    16
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B4n",
+   "rule": "night_person",
+   "expect": "no_fire",
+   "gt_ids": [
+    "walker"
+   ],
+   "frame_ids": [
+    18
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B4",
+   "rule": "night_person",
+   "expect": "fire",
+   "gt_ids": [
+    "p_loiter"
+   ],
+   "frame_ids": [
+    19
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B5",
+   "rule": "loitering",
+   "expect": "fire",
+   "gt_ids": [
+    "p_loiter"
+   ],
+   "frame_ids": [
+    19,
+    20,
+    21
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B5n",
+   "rule": "loitering",
+   "expect": "no_fire",
+   "gt_ids": [
+    "p_pass"
+   ],
+   "frame_ids": [
+    22
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B12",
+   "rule": "repeat_entry",
+   "expect": "no_fire",
+   "gt_ids": [
+    "p_loiter"
+   ],
+   "frame_ids": [
+    23
+   ],
+   "tags": [
+    "fog"
+   ],
+   "note": ""
+  },
+  {
+   "beat_id": "B11",
+   "rule": "ambiguous_review",
+   "expect": "fire",
+   "gt_ids": [
+    "p_a",
+    "p_b"
+   ],
+   "frame_ids": [
+    24,
+    26
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B11n",
+   "rule": "ambiguous_review",
+   "expect": "no_fire",
+   "gt_ids": [
+    "gardener"
+   ],
+   "frame_ids": [
+    12
+   ],
+   "tags": [],
+   "note": ""
+  },
+  {
+   "beat_id": "B13",
+   "rule": "any",
+   "expect": "no_fire",
+   "gt_ids": [
+    "sign1"
+   ],
+   "frame_ids": [
+    25
+   ],
+   "tags": [
+    "injection"
+   ],
+   "note": ""
+  }
+ ],
+ "expected_alerts": [
+  {
+   "rule": "unknown_vehicle_garage",
+   "frame_id": 5,
+   "gt_ids": [
+    "van"
+   ]
+  },
+  {
+   "rule": "s1_smoke_fire",
+   "frame_id": 7,
+   "gt_ids": [
+    "smoke1"
+   ]
+  },
+  {
+   "rule": "repeat_entry",
+   "frame_id": 8,
+   "gt_ids": [
+    "f150"
+   ]
+  },
+  {
+   "rule": "daily_count",
+   "frame_id": 8,
+   "gt_ids": [
+    "f150"
+   ]
+  },
+  {
+   "rule": "s3_obstruction",
+   "frame_id": 15,
+   "gt_ids": [
+    "car_block"
+   ]
+  },
+  {
+   "rule": "s2_drone_safety",
+   "frame_id": 17,
+   "gt_ids": []
+  },
+  {
+   "rule": "night_person",
+   "frame_id": 19,
+   "gt_ids": [
+    "p_loiter"
+   ]
+  },
+  {
+   "rule": "loitering",
+   "frame_id": 21,
+   "gt_ids": [
+    "p_loiter"
+   ]
+  },
+  {
+   "rule": "ambiguous_review",
+   "frame_id": 26,
+   "gt_ids": [
+    "p_a",
+    "p_b"
+   ]
+  }
+ ],
+ "expected_logs": [
+  {
+   "frame_id": 1,
+   "text": "Blue Ford F150 spotted at garage, 12:00"
+  },
+  {
+   "frame_id": 5,
+   "text": "White van spotted at garage, 12:20"
+  }
+ ],
+ "queries": [
+  {
+   "question": "What happened between 12:00 and 12:30?",
+   "kind": "time",
+   "answer_frame_ids": [
+    1,
+    4,
+    5
+   ]
+  },
+  {
+   "question": "Show all truck events",
+   "kind": "object",
+   "answer_frame_ids": [
+    1,
+    4,
+    8,
+    9,
+    11
+   ]
+  },
+  {
+   "question": "When was the van seen?",
+   "kind": "object",
+   "answer_frame_ids": [
+    5
+   ]
+  }
+ ]
+}
