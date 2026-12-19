@@ -1,13 +1,13 @@
 {
  "expected": 10,
- "raised": 10,
- "recall": 1.0,
+ "raised": 9,
+ "recall": 0.9,
  "precision": 1.0,
  "life_safety_recall": "3/3",
  "false_alerts": 0,
  "scenario_days": 0.58,
  "false_alerts_per_day": 0.0,
- "severity_correct_on_tp": "10/10",
+ "severity_correct_on_tp": "9/9",
  "escalations": [
   {
    "rule": "loitering",
@@ -19,17 +19,22 @@
    "found": true
   }
  ],
- "missed": [],
+ "missed": [
+  [
+   "s3_obstruction",
+   32
+  ]
+ ],
  "false_positives": [],
  "rule_step_ms_p95": 0.007,
  "rule_step_ms_max_allowed": 100,
  "rebuild": {
   "frames": 131,
-  "observations": 26,
+  "observations": 27,
   "cache_misses": 0,
   "dropped_objects": 0,
-  "dropped_attributes": 1,
-  "entities": 18,
+  "dropped_attributes": 0,
+  "entities": 19,
   "rule_step_ms_p50": 0.0,
   "rule_step_ms_p95": 0.007
  },
