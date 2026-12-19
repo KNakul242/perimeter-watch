@@ -45,5 +45,12 @@ def test_free_question_without_key_shows_notice(app):
     assert "unavailable" in texts or "budget" in texts or "Too many" in texts
 
 
-def test_frames_tab_default_window(app):
-    assert any("frames with activity" in c.value for c in app.caption)
+def test_frames_tab_filters_only_narrow(app):
+    def count():
+        cap = next(c.value for c in app.caption if "frames with activity" in c.value)
+        return int(cap.split()[0])
+
+    everything = count()
+    app.selectbox[0].set_value("main_gate").run(timeout=60)  # the zone filter
+    gate = count()
+    assert not app.exception and 0 < gate <= everything
