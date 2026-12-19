@@ -145,15 +145,17 @@ def main(url: str) -> int:
         f.get_by_role("button", name="Go").click()
         wait_idle(page, f)
         page.wait_for_timeout(1000)
-        seen_fog = seen_sign = False
-        for _ in range(14):
+        seen_fog = seen_sign = raw_code = False
+        for _ in range(14):  # 23:55 -> past 00:40 (battery readings) -> 00:53 escalation
             f.get_by_role("button", name="⏭ Step").click()
             wait_idle(page, f)
             txt = panel(f).inner_text()
             seen_fog |= "fog: zone not confirmed" in txt
             seen_sign |= "treated as data, no action" in txt
+            raw_code |= "DeltaGenerator" in txt
             if "escalated warning → critical" in txt:
                 break
+        check("live: no raw code printed on the page", not raw_code)
         check("live: fog frame labelled", seen_fog)
         check("live: sign shown as data", seen_sign)
         check("live: loitering escalates on its card", "escalated warning → critical" in txt)
@@ -168,6 +170,7 @@ def main(url: str) -> int:
         wait_idle(page, f)
         no_exception(f, "live patrol")
         all_tabs_render(f, page, "after Live patrol")
+        check("no raw code anywhere", "DeltaGenerator" not in page.content())
         check("no browser errors", not errors, "; ".join(errors[:3]))
         browser.close()
     print(f"\n{len(failures)} failed: {failures}" if failures else "\nALL PASS")

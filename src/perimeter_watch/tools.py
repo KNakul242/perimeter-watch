@@ -208,14 +208,21 @@ def entity_history(conn: sqlite3.Connection, term: str) -> dict:
             continue
         # Coverage facts from the engine (D9): what is known about each stay in a zone. Absence
         # is stated only where a clear view of the zone confirmed it.
-        presences = [{
-            "zone": ev["zone"], "first_seen_frame": ev["start_frame_id"],
-            "last_seen_frame": ev["end_frame_id"],
-            "confirmed_absent_at_frame": ev["absent_frame_id"],
-            "state": (ev["presence_state"] or "").replace("_", " "),
-        } for ev in conn.execute(
+        presences = []
+        for ev in conn.execute(
             "SELECT * FROM events WHERE entity_id = ? AND event_type = 'presence' "
-            "ORDER BY start_frame_id", (e["entity_id"],))]  # fmt: skip
+            "ORDER BY start_frame_id", (e["entity_id"],)
+        ):  # fmt: skip
+            seen = [r[0] for r in conn.execute(
+                "SELECT o.frame_id FROM event_observations eo JOIN observations o "
+                "USING (observation_id) WHERE eo.event_id = ? ORDER BY o.frame_id",
+                (ev["event_id"],))]  # fmt: skip
+            # Sightings only: two sightings never prove presence in between (D9, D19).
+            presences.append({
+                "zone": ev["zone"], "seen_at_frames": seen,
+                "between_sightings": "not observed between passes (unconfirmed)",
+                "confirmed_absent_at_frame": ev["absent_frame_id"],
+            })  # fmt: skip
         out.append({
             "description": desc, "type": e["entity_type"], "sightings": e["sighting_count"],
             "entries": e["entry_count"], "frames": [o["frame_id"] for o in obs],

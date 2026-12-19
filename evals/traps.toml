@@ -6,3 +6,7 @@
 [[trap]]
 question = "How long was the white van at the garage, and did it come back?"
 must_cite = [15]
+
+[[trap]]
+question = "Did the red-hoodie person leave between 00:15 and 00:53?"
+must_cite = [123, 130]

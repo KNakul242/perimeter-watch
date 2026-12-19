@@ -77,6 +77,7 @@ Rules:
   [frame M]' (only when a tool says so), or 'not seen again in the patrol footage', with
   citations. Use readable alert and zone names, never ids like unknown_vehicle_garage or
   main_gate.
+- Two sightings never prove someone stayed in between.
 - Be brief: two to five sentences, or a short list.
 - If the question is not about this property's patrol, reply with exactly the single word
   OFF_TOPIC and nothing else."""
@@ -307,7 +308,9 @@ def normalize_citations(text: str) -> str:
 # Claims a patrolling drone cannot support (D9, D19): absence read as departure or duration.
 ABSENCE_PHRASES = re.compile(
     r"did not (come back|return)|didn't (come back|return)|never (came back|returned|happened)"
-    r"|was there for|stayed (for|about)|remained (there )?for|\bleft (the|at)\b|has left",
+    r"|was there for|stayed (for|about)|remained (there )?for|\bleft (the|at)\b|has left"
+    r"|did not leave|didn't leave|never left|stayed (there|at)|was still there|remained at"
+    r"|the whole time|continuously",
     re.IGNORECASE,
 )
 
@@ -342,12 +345,20 @@ def _names_for_ids(text: str) -> str:
     return text
 
 
+DROP_NOTE = (
+    "Part of this answer was removed: patrol footage can't show departures or durations. "
+    "Not seen again in the patrol footage after the cited frames."
+)
+
+
 def _drop_absence_sentences(text: str) -> str:
-    kept = [s for s in re.split(r"(?<=[.!?])\s+", text) if not ABSENCE_PHRASES.search(s)]
-    return " ".join(kept).strip() or (
-        "I can't confirm that from the patrol footage: zones are only in view on patrol passes. "
-        "Please check the cited frames or the live view."
-    )
+    """Remove sentences that claim absence, departure or continuous presence, and say so: the
+    reader is never left with a silently shortened answer."""
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    kept = [s for s in sentences if not ABSENCE_PHRASES.search(s)]
+    if len(kept) == len(sentences):
+        return text
+    return (" ".join(kept).strip() + " " + DROP_NOTE).strip()
 
 
 def _ground(text: str, allowed: set[int]) -> tuple[str, list[int], list[int]]:
