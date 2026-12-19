@@ -46,6 +46,10 @@ life_safety_recall_min = 1.0    # a missed fire or drone-safety event is not acc
 [queries]
 answer_accuracy_min = 0.75      # 12 of 15
 cited_frames_f1_min = 0.80
+# Added 2026-12-19 before the first query run (the definition was missing, no value moved):
+# an answer is accurate when it cites at least one expected frame and its cited-frame F1 >= 0.5.
+# cited_frames_f1 is the mean per-query F1 between cited and expected frame ids.
+answer_accurate_min_f1 = 0.5
 
 [latency]
 rule_time_p95_ms_max = 100      # live rule evaluation per frame or reading

@@ -38,7 +38,8 @@ Update this section at each merge into `develop`: phase, branch, what works, wha
 - App live at https://perimeter-watch.streamlit.app/ from `main`. Groq key in local `.env` and host secrets.
 - Phases 1–3 merged. Schema: D4 as amended by D62 and D64. Extraction: local `qwen3.5:9b`, prompt v3, cache committed in `artifacts/` (D63). Temporal engine in `timeline.py` (identity + coverage); rules plug into it.
 - Phase 4 merged: rules in `rules.py`, run by the engine per frame and per telemetry reading. Alert text = templates; the agent explains alerts on demand.
-- Next: phase 5 (`feature/query-agent`, Groq `qwen/qwen3.8-27b`, key in `.env`).
+- Phase 5 merged: `agent.py` + `tools.py` (4 tools), Groq `qwen/qwen3.8-27b`, key in `.env`; answers to suggested questions cached in `artifacts/qa_cache.json`. Query eval: `set -a; . ./.env; set +a; python -m evals.query_eval` (uses ~45 of 100 daily Groq requests).
+- Next: phase 6 (`feature/dashboard`).
 
 ## Hard rules that are easy to break by accident
 
