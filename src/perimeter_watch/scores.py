@@ -65,9 +65,12 @@ def summary(results: Path = RESULTS, prompt_version: str | None = None,
         parts.append(f"Extraction (prompt {pv}): not measured.")
     q = _load(results / "queries.json")
     if q and q.get("prompt_version") == pv:
+        by = q.get("answered_by") or {}
+        who = ", ".join(f"{p} {q.get('models', {}).get(p, '')}".strip() + f" x{n}"
+                        for p, n in by.items() if p) or "provider not recorded"  # fmt: skip
         parts.append(
-            f"Questions: {round(q['answer_accuracy'] * q['queries'])} of {q['queries']} "
-            f"accurate, cited-frame F1 {q['cited_frames_f1']:.2f}."
+            f"Questions ({who}): {round(q['answer_accuracy'] * q['queries'])} of "
+            f"{q['queries']} accurate, cited-frame F1 {q['cited_frames_f1']:.2f}."
         )
     else:  # never quote a score measured on other extraction data
         parts.append(f"Questions: re-run on prompt {pv} pending.")

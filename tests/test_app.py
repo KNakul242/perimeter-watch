@@ -13,6 +13,7 @@ from conftest import REPO_ROOT
 @pytest.fixture
 def app(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
     return AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
 
 
@@ -42,7 +43,7 @@ def test_free_question_without_key_shows_notice(app):
     app.button[-1].click().run(timeout=60)  # form submit
     assert not app.exception
     texts = " ".join(m.value for m in app.markdown)
-    assert "unavailable" in texts or "budget" in texts or "Too many" in texts
+    assert "Live answers paused" in texts or "Too many" in texts
 
 
 def test_frames_tab_filters_only_narrow(app):

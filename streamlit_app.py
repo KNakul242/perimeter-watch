@@ -5,7 +5,6 @@ The database is rebuilt once per server process with no LLM call and is read-onl
 from the committed cache, so the app never shows a dead screen (D23).
 """
 
-import os
 import time
 import uuid
 
@@ -47,14 +46,15 @@ def _conn(build: str):
 
 @st.cache_resource
 def _limiter() -> RateLimiter:
-    return RateLimiter(per_key=5, window_s=600, daily=90)  # Groq requests/day (D23, D63)
+    # per viewer: 5 live questions / 10 min; daily: Cerebras requests (D70)
+    return RateLimiter(per_key=5, window_s=600, daily=agent.CEREBRAS_DAILY_REQUESTS)
 
 
-def _api_key() -> str | None:
+def _secrets():
     try:
-        return st.secrets.get("GROQ_API_KEY") or os.environ.get("GROQ_API_KEY")
-    except Exception:  # no secrets file locally
-        return os.environ.get("GROQ_API_KEY")
+        return st.secrets
+    except Exception:  # no secrets file locally: keys come from the environment
+        return None
 
 
 def _viewer() -> str:
@@ -75,14 +75,21 @@ def ask(question: str) -> agent.Result:
         if not ok:
             return agent.Result(reason + " Suggested questions still answer instantly.",
                                 source="rate_limited")  # fmt: skip
-    res = agent.answer(_conn(BUILD), question, llm=agent.groq_client(_api_key()), cache=cache)
+    lim = _limiter()
+    chain = agent.default_chain(secrets=_secrets(), cerebras_allowed=lim.remaining(time.time()) > 0)
+    res = agent.answer(_conn(BUILD), question, llm=chain, cache=cache)
     if live:
-        _limiter().charge(res.llm_calls, time.time())
+        lim.charge(res.provider_calls.get("cerebras", 0), time.time())
     return res
 
 
 def show_answer(res: agent.Result) -> None:
-    label = {"cache": "saved answer", "live": "live answer"}.get(res.source, res.source)
+    who = {"cerebras": "Cerebras", "groq": "Groq"}.get(res.provider or "", "")
+    cfg = agent.PROVIDERS.get(res.provider or "", {})
+    model = cfg.get("model", "")
+    labels = {"cache": "saved answer", "saved_fallback": "saved answer (live answers paused)",
+              "live": f"live answer · {who} {model}".strip()}  # fmt: skip
+    label = labels.get(res.source, res.source)
     st.markdown(res.text)
     st.caption(f"Source: {label}" + (f" · cites {len(res.cited_frames)} frame(s)"
                                        if res.cited_frames else ""))  # fmt: skip

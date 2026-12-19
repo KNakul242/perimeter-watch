@@ -17,7 +17,7 @@ def main() -> None:
     ingest.ingest(conn, paths.FRAMES, paths.TELEMETRY)
     rebuild.rebuild(conn, paths.EXTRACTION_CACHE, config.EXTRACTION_MODEL, config.PROMPT_VERSION)
     missing_only = "--missing" in sys.argv
-    llm, cache = agent.groq_client(), (agent.load_cache() if missing_only else {})
+    llm, cache = agent.default_chain(), (agent.load_cache() if missing_only else {})
     for q in [*agent.SUGGESTED_QUESTIONS, agent.SUMMARY_QUESTION]:
         if missing_only and agent.cache_key(q) in cache:
             continue
@@ -28,9 +28,13 @@ def main() -> None:
             time.sleep(30 * (attempt + 1))
         if res.source != "live":
             raise SystemExit(f"could not answer live: {q!r} ({res.source}); cache not written")
-        cache[agent.cache_key(q)] = {"text": res.text, "cited_frames": res.cited_frames}
-        print(f"ok  {res.cited_frames}  {q}", flush=True)
-        time.sleep(8)
+        cache[agent.cache_key(q)] = {
+            "text": res.text,
+            "cited_frames": res.cited_frames,
+            "provider": res.provider,
+        }
+        print(f"ok  [{res.provider}] {res.cited_frames}  {q}", flush=True)
+        time.sleep(1)
     agent.QA_CACHE.write_text(json.dumps(cache, indent=1, sort_keys=True))
     print(f"wrote {len(cache)} answers for {config.EXTRACTION_MODEL} {config.PROMPT_VERSION}")
 
