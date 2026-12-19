@@ -12,7 +12,7 @@ import uuid
 import pandas as pd
 import streamlit as st
 
-from perimeter_watch import agent, queries, scores, startup, store, tools
+from perimeter_watch import agent, patrol, queries, scores, startup, store, tools
 from perimeter_watch.ratelimit import RateLimiter
 
 st.set_page_config(page_title="Perimeter Watch", page_icon="🛰️", layout="wide")
@@ -208,7 +208,7 @@ def frames_tab(conn) -> None:
     a, b, c, d = st.columns(4)
     start = a.text_input("From", lo)
     end = b.text_input("To", hi)
-    zone = c.selectbox("Zone", ["any", "main_gate", "garage", "back_perimeter"])
+    zone = c.selectbox("Zone", ["any", "main_gate", "garage", "back_perimeter"], key="frames-zone")
     term = d.text_input("Object", "", placeholder="truck, white van, person, smoke")
     try:
         out = tools.search_frames(conn, start, end, term, None if zone == "any" else zone)
@@ -248,6 +248,113 @@ def about_tab(rt: startup.Runtime) -> None:
                f"{c['entities']} entities. Rule time p95 {c['rule_step_ms_p95']} ms.")  # fmt: skip
 
 
+BADGE = {
+    "critical": "🔴 CRITICAL",
+    "warning": "🟠 WARNING",
+    "review": "🔵 REVIEW",
+    "info": "⚪ INFO",
+}
+TIMING_NOTE = "cached extraction; live extraction p50 1.9 s / p95 6.8 s on a laptop"
+
+
+def _patrol() -> patrol.PatrolSession:
+    if "patrol" not in st.session_state:
+        st.session_state["patrol"] = patrol.PatrolSession()
+        st.session_state["patrol_playing"] = False
+    return st.session_state["patrol"]
+
+
+def _show_frame(e) -> None:
+    f = e.frame
+    tel = ("no telemetry yet (zone unknown)" if f["telemetry_missing"] else
+           f"zone **{(f['zone'] or '?').replace('_', ' ')}** · battery {f['battery_pct']:.0f}% · "
+           f"altitude {f['altitude_m']:.0f} m")  # fmt: skip
+    st.markdown(f"**Frame {f['frame_id']} · {f['ts'][5:16].replace('T', ' ')}** · {tel}")
+    st.markdown(f"> {f['caption']}")
+    status = f["status"]
+    (st.warning if "not confirmed" in status else st.caption)(f"Visibility: {status}")
+    if f["objects"]:
+        st.caption("Seen: " + "; ".join(f["objects"]))
+    for text in f["signs"]:
+        st.info(f'Sign text: "{text}" — treated as data, no action.')
+    st.caption(f"Processed in {e.ms:.2f} ms ({TIMING_NOTE})")
+
+
+def _feed(s: patrol.PatrolSession) -> None:
+    cards = s.cards()
+    st.markdown(f"**Alert feed** · {len(cards)} so far")
+    if not cards:
+        st.caption("No alerts yet.")
+    for c in cards:
+        with st.container(border=True):
+            sev = BADGE[c["severity"]]
+            if c["escalated_ts"]:
+                sev += f" · escalated {c['opened_severity']} → {c['severity']}"
+            st.markdown(f"**{sev}** · {RULE_NAMES.get(c['rule'], c['rule'])}")
+            st.write(c["message"])
+            extra = f" · {c['evidence'] - 1} later sighting(s) added" if c["evidence"] > 1 else ""
+            st.caption(f"opened {c['opened_ts'][5:16].replace('T', ' ')}{extra}")
+
+
+def patrol_tab() -> None:
+    s = _patrol()
+    st.caption("Frames and telemetry stream in arrival order through the same pipeline as "
+               "`python -m perimeter_watch.live`, using only past context. Extraction comes "
+               "from the cache: no model is called.")  # fmt: skip
+    c1, c2, c3, c4 = st.columns([1, 1, 1, 2])
+    playing = st.session_state.get("patrol_playing", False)
+    if c1.button("⏸ Pause" if playing else "▶ Play", key="patrol-play", use_container_width=True):
+        st.session_state["patrol_playing"] = playing = not playing
+    step = c2.button("⏭ Step", key="patrol-step", use_container_width=True)
+    if c3.button("⟲ Restart", key="patrol-restart", use_container_width=True):
+        s.reset()
+        st.session_state["patrol_playing"] = playing = False
+    speed = c4.select_slider("Speed (frames per second)", [1, 2, 5, 10], value=2,
+                             key="patrol-speed")  # fmt: skip
+    j1, j2 = st.columns([3, 1])
+    preset = j1.selectbox("Jump to", list(patrol.PRESETS), key="patrol-preset")
+    if j2.button("Go", key="patrol-go", use_container_width=True):
+        s.jump_to(patrol.PRESETS[preset])
+        st.session_state["patrol_last"] = []
+    if step:
+        st.session_state["patrol_last"] = s.step()
+
+    @st.fragment(run_every=1 if playing and not s.done else None)
+    def live_view() -> None:
+        if st.session_state.get("patrol_playing") and not s.done:
+            shown = []
+            for _ in range(speed):
+                shown += s.step()
+            st.session_state["patrol_last"] = shown
+        p50, p95 = s.timing()
+        end = " · end of patrol" if s.done else ""
+        st.caption(f"{s.frames_seen} frames processed · per-frame p50 {p50:.2f} ms / "
+                   f"p95 {p95:.2f} ms ({TIMING_NOTE}){end}")  # fmt: skip
+        left, right = st.columns([3, 2])
+        with left:
+            last = st.session_state.get("patrol_last", [])
+            for e in last:
+                if e.kind == "reading":
+                    r = e.reading
+                    for a in e.alerts:
+                        st.error(f"Telemetry {e.ts[11:16]} (between frames) · battery "
+                                 f"{r['battery_pct']:.0f}% · altitude {r['altitude_m']:.0f} m "
+                                 f"→ {BADGE[a['severity']]} {a['message']}")  # fmt: skip
+            frames = [e for e in last if e.kind == "frame"]
+            if frames:
+                _show_frame(frames[-1])
+                for a in frames[-1].alerts:
+                    verb = {"opened": "New alert", "escalated": "Escalated",
+                            "evidence": "Evidence added to"}[a["change"]]  # fmt: skip
+                    st.error(f"{verb}: {BADGE[a['severity']]} {a['message']}")
+            elif not last:
+                st.info("Press Step or Play, or jump to a moment.")
+        with right:
+            _feed(s)
+
+    live_view()
+
+
 def main() -> None:
     rt, conn = _runtime(BUILD), _conn(BUILD)
     st.title("Perimeter Watch")
@@ -265,16 +372,18 @@ def main() -> None:
     m[2].metric("Critical", counts.get("critical", 0))
     m[3].metric("Warning", counts.get("warning", 0))
     m[4].metric("Info / review", counts.get("info", 0) + counts.get("review", 0))
-    tabs = st.tabs(["Alerts", "Ask", "Frames", "Log", "About"])
+    tabs = st.tabs(["Alerts", "Live patrol", "Ask", "Frames", "Log", "About"])
     with tabs[0]:
         alerts_tab(conn)
     with tabs[1]:
-        ask_tab()
+        patrol_tab()
     with tabs[2]:
-        frames_tab(conn)
+        ask_tab()
     with tabs[3]:
-        log_tab(conn)
+        frames_tab(conn)
     with tabs[4]:
+        log_tab(conn)
+    with tabs[5]:
         about_tab(rt)
 
 
