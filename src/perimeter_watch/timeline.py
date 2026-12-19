@@ -8,10 +8,11 @@ this forward pass, the result for a prefix of the video never depends on later f
 import json
 import logging
 import sqlite3
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from perimeter_watch import config
+from perimeter_watch import config, rules
 
 log = logging.getLogger(__name__)
 
@@ -33,8 +34,9 @@ class Presence:
     event_id: int
     entity_id: int
     zone: str
+    first_ts: datetime
     state: str = "present"
-    observation_ids: list[int] = field(default_factory=list)
+    passes: set[int] = field(default_factory=set)  # patrol passes with a sighting
 
 
 def _identity_attrs(otype: str, attributes: dict) -> dict[str, str]:
@@ -54,10 +56,16 @@ def _compatible(entity: Entity, otype: str, attrs: dict, ts: datetime) -> bool:
 
 
 class Engine:
-    def __init__(self, conn: sqlite3.Connection):
+    def __init__(self, conn: sqlite3.Connection, allowlist: list[dict] | None = None):
         self.conn = conn
         self.entities: dict[int, Entity] = {}
         self.open: dict[tuple[int, str], Presence] = {}  # (entity_id, zone) -> presence
+        # (entity_id, zone) -> ts of last sighting of a presence closed by confirmed absence
+        self.closed: dict[tuple[int, str], datetime] = {}
+        self.rules = rules.Rules(conn, config.load_allowlist() if allowlist is None else allowlist)
+        self.pass_id = 0
+        self.last_zone: object = object()  # sentinel: first frame starts pass 1
+        self.step_ms: list[float] = []
 
     # -- identity -------------------------------------------------------------------------
     def _new_entity(self, otype: str, attrs: dict, frame_id: int, ts: datetime) -> Entity:
@@ -96,6 +104,7 @@ class Engine:
                 ent, state = self.entities[cands[0]], "matched"
             else:
                 ent, state = self._new_entity(otype, attrs, frame_id, ts), "new"
+            prev = None if state == "new" else ent.last_ts
             ent.last_ts, ent.sightings = ts, ent.sightings + 1
             in_frame.add(ent.entity_id)
             self.conn.execute(
@@ -106,15 +115,18 @@ class Engine:
                 "UPDATE entities SET last_frame_id = ?, sighting_count = ? WHERE entity_id = ?",
                 (frame_id, ent.sightings, ent.entity_id),
             )
-            seen.append((oid, ent.entity_id))
+            seen.append((oid, ent.entity_id, prev))
         return seen
 
     # -- coverage (D9) --------------------------------------------------------------------
-    def cover(self, frame_id: int, zone: str | None, visibility: str | None, seen) -> None:
+    def cover(self, frame_id: int, ts: datetime, zone: str | None, visibility: str | None,
+              seen) -> tuple[list[dict], list[dict]]:  # fmt: skip
+        """Update presences; return (new presences, confirmed absences) for the rules."""
+        new, gone = [], []
         if zone is None:  # no telemetry: zone unknown, confirms nothing (D54)
-            return
-        seen_ids = {eid for _, eid in seen}
-        for oid, eid in seen:
+            return new, gone
+        seen_ids = {eid for _, eid, _ in seen}
+        for oid, eid, prev_ts in seen:
             p = self.open.get((eid, zone))
             if p is None:
                 ev = self.conn.execute(
@@ -122,13 +134,24 @@ class Engine:
                     "end_frame_id, presence_state) VALUES (?, 'presence', ?, ?, ?, 'present')",
                     (eid, zone, frame_id, frame_id),
                 ).lastrowid
-                p = self.open[(eid, zone)] = Presence(ev, eid, zone)
-                ent = self.entities[eid]
-                ent.entries += 1
-                self.conn.execute(
-                    "UPDATE entities SET entry_count = ? WHERE entity_id = ?", (ent.entries, eid)
-                )
+                p = self.open[(eid, zone)] = Presence(ev, eid, zone, ts)
+                # An entry: first sighting today, or back in this zone after confirmed absence.
+                # Moving between zones is not an entry (D65 notes).
+                back_from = self.closed.get((eid, zone))
+                first_today = prev_ts is None or prev_ts.date() != ts.date()
+                is_entry = first_today or back_from is not None
+                gap = (ts - back_from).total_seconds() / 60 if back_from is not None else None
+                new.append({"entity_id": eid, "zone": zone, "event_id": ev,
+                            "is_entry": is_entry, "repeat_gap_min": gap})  # fmt: skip
+                if is_entry:
+                    ent = self.entities[eid]
+                    ent.entries += 1
+                    self.conn.execute(
+                        "UPDATE entities SET entry_count = ? WHERE entity_id = ?",
+                        (ent.entries, eid),
+                    )
             p.state = "present"
+            p.passes.add(self.pass_id)
             self.conn.execute(
                 "UPDATE events SET end_frame_id = ?, presence_state = 'present' WHERE event_id = ?",
                 (frame_id, p.event_id),
@@ -145,18 +168,40 @@ class Engine:
                     "WHERE event_id = ?",
                     (frame_id, p.event_id),
                 )
+                self.closed[key] = self.entities[p.entity_id].last_ts
                 del self.open[key]
+                gone.append({"entity_id": p.entity_id, "zone": zone, "event_id": p.event_id})
             else:  # poor or unknown visibility: can't confirm either way
                 p.state = "present_unconfirmed"
                 self.conn.execute(
                     "UPDATE events SET presence_state = 'present_unconfirmed' WHERE event_id = ?",
                     (p.event_id,),
                 )
+        return new, gone
 
     def step(self, frame) -> None:
+        t0 = time.perf_counter()
         ts = datetime.fromisoformat(frame["ts"])
+        if frame["zone"] != self.last_zone:  # a pass is a run of frames on one zone
+            self.pass_id += 1
+            self.last_zone = frame["zone"]
         seen = self.identify(frame["frame_id"], ts)
-        self.cover(frame["frame_id"], frame["zone"], frame["visibility"], seen)
+        new, gone = self.cover(frame["frame_id"], ts, frame["zone"], frame["visibility"], seen)
+        self.rules.on_frame(
+            rules.FrameCtx(
+                frame_id=frame["frame_id"], ts=ts, zone=frame["zone"],
+                visibility=frame["visibility"], pass_id=self.pass_id,
+                observations=rules.load_obs(self.conn, frame["frame_id"]),
+                new_presences=new, absences=gone,
+                open_entities={eid for eid, _ in self.open}, presence=self.open,
+            )
+        )  # fmt: skip
+        self.step_ms.append((time.perf_counter() - t0) * 1000)
+
+    def step_reading(self, reading) -> None:
+        t0 = time.perf_counter()
+        self.rules.on_reading(reading)
+        self.step_ms.append((time.perf_counter() - t0) * 1000)
 
 
 def frames_in_order(conn: sqlite3.Connection):
@@ -166,10 +211,14 @@ def frames_in_order(conn: sqlite3.Connection):
     ).fetchall()
 
 
-def process(conn: sqlite3.Connection) -> Engine:
-    engine = Engine(conn)
-    for frame in frames_in_order(conn):
-        engine.step(frame)
+def process(conn: sqlite3.Connection, allowlist: list[dict] | None = None) -> Engine:
+    """Frames and telemetry readings in time order; a reading comes first on a tie (D48)."""
+    engine = Engine(conn, allowlist)
+    frames = [(f["ts"], 1, f) for f in frames_in_order(conn)]
+    readings = [(r["ts"], 0, r) for r in conn.execute("SELECT * FROM telemetry ORDER BY ts")]
+    for _, kind, row in sorted(frames + readings, key=lambda x: (x[0], x[1])):
+        engine.step_reading(row) if kind == 0 else engine.step(row)
     conn.commit()
-    log.info("timeline: %d entities, %d open presences", len(engine.entities), len(engine.open))
+    log.info("timeline: %d entities, %d alerts", len(engine.entities),
+             conn.execute("SELECT count(*) FROM alerts").fetchone()[0])  # fmt: skip
     return engine
