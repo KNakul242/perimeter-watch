@@ -45,6 +45,12 @@ set -a; . ./.env; set +a; .venv/bin/python -m evals.query_eval   # 15 questions 
 .venv/bin/python -m evals.scale_bench 1 30 100 365       # engine throughput vs days of history
 ```
 
+End-to-end browser check (needs `pip install playwright==1.65.3 && playwright install chromium`):
+
+```bash
+.venv/bin/python e2e/browser_check.py https://perimeter-watch.streamlit.app/   # or a local URL
+```
+
 Thresholds are pre-registered in `evals/thresholds.toml`; results land in `evals/results/`.
 Secrets: `CEREBRAS_API_KEY` (primary) and `GROQ_API_KEY` (fallback) in `.env` locally and in the app's secrets on Streamlit Cloud. The agent tries Cerebras, then Groq, then shows a saved answer (D70).
 
