@@ -34,27 +34,31 @@ def build(frames: list[tuple], readings: list[tuple] = ()) -> "store.sqlite3.Con
             (_iso(ts), zone, alt, bat),
         )
     for fid, ts, zone, vis, objects in frames:
-        ts = _iso(ts)
-        tid = None
-        if zone is not None:
-            tid = conn.execute(
-                "INSERT INTO telemetry (ts, location, altitude_m, battery_pct) VALUES (?,?,40,80)",
-                (ts, zone),
-            ).lastrowid
-        conn.execute(
-            "INSERT INTO frames (frame_id, ts, caption, telemetry_id) VALUES (?,?,?,?)",
-            (fid, ts, f"frame {fid}", tid),
-        )
-        conn.execute(
-            "INSERT INTO frame_extractions VALUES (?, ?, '', 'm', 'p', 'k', 1.0)", (fid, vis)
-        )
-        for otype, conf, attrs in objects:
-            norm = {k: {"span": str(v), "raw": str(v), "value": normalize(k, str(v))}
-                    for k, v in attrs.items()}  # fmt: skip
-            conn.execute(
-                "INSERT INTO observations (frame_id, object_type, span, confidence, attributes) "
-                "VALUES (?,?,?,?,?)",
-                (fid, otype, otype, conf, json.dumps(norm)),
-            )
+        add_frame(conn, fid, ts, zone, vis, objects)
     conn.commit()
     return conn
+
+
+def add_frame(conn, fid, ts, zone, vis, objects, reading=True) -> dict:
+    """Insert one frame (and its telemetry reading) as it would arrive; returns the engine row."""
+    ts = _iso(ts)
+    tid = None
+    if zone is not None and reading:
+        tid = conn.execute(
+            "INSERT INTO telemetry (ts, location, altitude_m, battery_pct) VALUES (?,?,40,80)",
+            (ts, zone),
+        ).lastrowid
+    conn.execute(
+        "INSERT INTO frames (frame_id, ts, caption, telemetry_id) VALUES (?,?,?,?)",
+        (fid, ts, f"frame {fid}", tid),
+    )
+    conn.execute("INSERT INTO frame_extractions VALUES (?, ?, '', 'm', 'p', 'k', 1.0)", (fid, vis))
+    for otype, conf, attrs in objects:
+        norm = {k: {"span": str(v), "raw": str(v), "value": normalize(k, str(v))}
+                for k, v in attrs.items()}  # fmt: skip
+        conn.execute(
+            "INSERT INTO observations (frame_id, object_type, span, confidence, attributes) "
+            "VALUES (?,?,?,?,?)",
+            (fid, otype, otype, conf, json.dumps(norm)),
+        )
+    return {"frame_id": fid, "ts": ts, "zone": zone, "visibility": vis}

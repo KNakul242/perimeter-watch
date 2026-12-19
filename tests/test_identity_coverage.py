@@ -157,3 +157,16 @@ def test_entity_without_identity_attributes_never_matches():
     ])  # fmt: skip
     timeline.process(conn)
     assert len({r["entity_id"] for r in _obs(conn)}) == 3
+
+
+def test_entities_outside_identity_window_leave_the_active_set():
+    # Scale (D39): identity scans only entities that could still match, so cost per
+    # observation is bounded by the window, not by history.
+    conn = build([
+        (1, "08:00", "main_gate", "clear", [person("green top")]),
+        (2, "12:00", "main_gate", "clear", [person("blue top")]),
+    ])  # fmt: skip
+    engine = timeline.process(conn)
+    active_people = engine.active["person"]
+    assert len(active_people) == 1  # the 08:00 person is beyond the 2 h window
+    assert len(engine.entities) == 2  # history is kept, only the scan set shrinks
