@@ -55,7 +55,7 @@ def load_allowlist(path: Path = paths.ALLOWLIST) -> list[dict[str, str]]:
 # Which extraction output the rebuild accepts from the cache (D59, D63). The digest pins the
 # exact local weights; bumping either value invalidates every cached frame.
 EXTRACTION_MODEL = "qwen3.5:9b@d63f830f28d5"
-PROMPT_VERSION = "v3"
+PROMPT_VERSION = "v4"
 
 # Confidence an observation needs before a rule may act on it (D3). Recall-favouring (D20);
 # the phase 7 sweep varies it.

@@ -1,0 +1,122 @@
+{
+ "model": "qwen3.5:9b@d63f830f28d5",
+ "prompt_version": "v4",
+ "missing_frames": [],
+ "dev": {
+  "frames": 18,
+  "completeness": {
+   "value": 0.912,
+   "k": 31,
+   "n": 34,
+   "wilson95": [
+    0.77,
+    0.97
+   ]
+  },
+  "faithfulness": {
+   "value": 1.0,
+   "k": 61,
+   "n": 61,
+   "wilson95": [
+    0.941,
+    1.0
+   ]
+  },
+  "object_precision": {
+   "value": 0.833,
+   "k": 15,
+   "n": 18,
+   "wilson95": [
+    0.608,
+    0.942
+   ]
+  },
+  "visibility_accuracy": {
+   "value": 0.944,
+   "k": 17,
+   "n": 18,
+   "wilson95": [
+    0.742,
+    0.99
+   ]
+  },
+  "fog_poor": true,
+  "latency_s": {
+   "p50": 6.03,
+   "p95": 10.12
+  }
+ },
+ "operating_points": {
+  "fpr_2pct": {
+   "cutoff": 0.9,
+   "dev_recall": 1.0,
+   "dev_fpr": 0.0,
+   "heldout_recall": 1.0,
+   "heldout_fpr": 0.0
+  },
+  "fpr_5pct": {
+   "cutoff": 0.9,
+   "dev_recall": 1.0,
+   "dev_fpr": 0.0,
+   "heldout_recall": 1.0,
+   "heldout_fpr": 0.0
+  }
+ },
+ "heldout": {
+  "frames": 113,
+  "completeness": {
+   "value": 0.824,
+   "k": 14,
+   "n": 17,
+   "wilson95": [
+    0.59,
+    0.938
+   ]
+  },
+  "faithfulness": {
+   "value": 1.0,
+   "k": 31,
+   "n": 31,
+   "wilson95": [
+    0.89,
+    1.0
+   ]
+  },
+  "object_precision": {
+   "value": 0.889,
+   "k": 8,
+   "n": 9,
+   "wilson95": [
+    0.565,
+    0.98
+   ]
+  },
+  "visibility_accuracy": {
+   "value": 1.0,
+   "k": 113,
+   "n": 113,
+   "wilson95": [
+    0.967,
+    1.0
+   ]
+  },
+  "fog_poor": true,
+  "latency_s": {
+   "p50": 1.53,
+   "p95": 5.49
+  }
+ },
+ "thresholds": {
+  "completeness_min": 0.85,
+  "faithfulness_min": 0.95,
+  "object_precision_min": 0.8,
+  "visibility_accuracy_min": 0.98,
+  "fog_frame_must_be_poor": true,
+  "operating_points": {
+   "recall_at_fpr_2pct_min": 0.75,
+   "recall_at_fpr_5pct_min": 0.85
+  },
+  "recall_at_fpr_2pct_min": 0.75,
+  "recall_at_fpr_5pct_min": 0.85
+ }
+}
