@@ -12,23 +12,12 @@ def test_per_key_window():
     assert rl.allow("a", now=601)[0]  # window slides
 
 
-def test_global_daily_cap():
-    rl = RateLimiter(per_key=100, window_s=600, daily=3)
-    for i in range(3):
-        assert rl.allow(f"k{i}", now=i)[0]
-        rl.charge(1, now=i)
-    ok, reason = rl.allow("k9", now=10)
-    assert not ok and "today" in reason
-    assert rl.allow("k9", now=86_401)[0]  # new day
-
-
-def test_daily_budget_counts_llm_requests_not_questions():
-    # Fix D: Groq's free tier is 100 requests/day; a question costs several requests.
+def test_daily_budget_is_tracked_not_blocking():
+    # D70: the daily budget decides whether Cerebras is tried; it never blocks a question.
     rl = RateLimiter(per_key=100, window_s=600, daily=10)
-    assert rl.allow("a", now=0)[0]
+    assert rl.remaining(now=0) == 10
     rl.charge(8, now=0)
-    assert rl.allow("b", now=1)[0]  # 8 < 10: still room
-    rl.charge(3, now=1)
-    ok, reason = rl.allow("c", now=2)
-    assert not ok and "today" in reason
-    assert rl.allow("c", now=86_401)[0]  # new day
+    assert rl.remaining(now=1) == 2 and rl.allow("a", now=1)[0]
+    rl.charge(5, now=2)
+    assert rl.remaining(now=3) == 0 and rl.allow("b", now=3)[0]
+    assert rl.remaining(now=86_401) == 10  # new day

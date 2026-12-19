@@ -40,6 +40,13 @@ def test_query_score_quoted_only_when_measured_on_current_prompt(tmp_path):
     assert "12 of 15 accurate" in text and "0.72" in text
 
 
+def test_query_score_is_labelled_with_provider(tmp_path):
+    (tmp_path / "queries.json").write_text(json.dumps(
+        {"queries": 15, "answer_accuracy": 0.8, "cited_frames_f1": 0.7, "prompt_version": "v4",
+         "answered_by": {"cerebras": 15}, "models": {"cerebras": "qwen-3.8-27b"}}))  # fmt: skip
+    assert "cerebras qwen-3.8-27b x15" in scores.summary(tmp_path, prompt_version="v4")
+
+
 def test_summary_says_not_measured_when_missing(tmp_path):
     text = scores.summary(tmp_path, prompt_version="v9")
     assert "not measured" in text
