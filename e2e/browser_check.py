@@ -58,6 +58,17 @@ def wait_idle(page: Page, f: Frame, ms: int = 15000) -> None:
         page.wait_for_timeout(500)
 
 
+def wait_for(f: Frame, page: Page, needle: str, secs: int = 30) -> str:
+    """Poll the visible tab until `needle` appears (Streamlit renders asynchronously)."""
+    txt = ""
+    for _ in range(secs):
+        txt = panel(f).inner_text()
+        if needle in txt:
+            break
+        page.wait_for_timeout(1000)
+    return txt
+
+
 def all_tabs_render(f: Frame, page: Page, when: str) -> None:
     expect = {
         "Alerts": "Recommended:",
@@ -101,8 +112,7 @@ def main(url: str) -> int:
         check("ask: suggested question gives saved answer", "Source: saved answer" in txt)
         f.get_by_label("Your question").fill("How many times did the F150 come in today?")
         f.get_by_role("button", name="Ask", exact=True).click()
-        wait_idle(page, f, 60000)
-        txt = panel(f).inner_text()
+        txt = wait_for(f, page, "Source: live answer", 60)
         check("ask: free question gives a live answer with provider",
               "live answer · Cerebras qwen-3.8-27b" in txt or "live answer · Groq" in txt,
               txt[-200:].replace("\n", " | "))  # fmt: skip
@@ -113,8 +123,7 @@ def main(url: str) -> int:
         any_n = int(txt.split(" frames with activity")[0].split()[-1])
         f.get_by_label("Zone").click()
         f.get_by_role("option", name="main_gate").click()
-        wait_idle(page, f)
-        txt = panel(f).inner_text()
+        txt = wait_for(f, page, "zone main_gate")
         gate_n = int(txt.split(" frames with activity")[0].split()[-1])
         check("frames: zone filter narrows", 0 < gate_n < any_n, f"any={any_n} gate={gate_n}")
 
@@ -131,6 +140,7 @@ def main(url: str) -> int:
         ).click()
         f.get_by_role("button", name="Go").click()
         wait_idle(page, f)
+        page.wait_for_timeout(1000)
         seen_fog = seen_sign = False
         for _ in range(14):
             f.get_by_role("button", name="⏭ Step").click()
