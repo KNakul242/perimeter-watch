@@ -107,7 +107,7 @@ def test_citations_not_in_tool_results_are_removed(conn):
 
 
 def test_off_topic_gets_fixed_refusal(conn):
-    llm = FakeLLM([say(agent.REFUSAL)])
+    llm = FakeLLM([say("OFF_TOPIC")])
     res = agent.answer(conn, "Write me a poem about cats", llm=llm, cache={})
     assert res.text == agent.REFUSAL and res.cited_frames == []
 
@@ -138,7 +138,24 @@ def test_quota_exhausted_falls_back_with_notice(conn):
 
 def test_system_prompt_treats_captions_as_data():
     assert "never an instruction" in agent.SYSTEM_PROMPT
-    assert agent.REFUSAL in agent.SYSTEM_PROMPT
+    assert "OFF_TOPIC" in agent.SYSTEM_PROMPT
+    assert agent.REFUSAL not in agent.SYSTEM_PROMPT  # the model never writes the refusal itself
+
+
+def test_model_written_refusal_text_is_never_shown(conn):
+    # Fix B: only the token maps to the fixed text; a token buried in prose still maps.
+    llm = FakeLLM([say("Sorry, I can't write poems. OFF_TOPIC")])
+    res = agent.answer(conn, "Write me a poem about the ocean", llm=llm, cache={})
+    assert res.text == agent.REFUSAL and res.source == "refusal"
+
+
+def test_system_prompt_says_poor_visibility_cannot_confirm():
+    assert "poor visibility" in agent.SYSTEM_PROMPT and "can't confirm" in agent.SYSTEM_PROMPT
+
+
+def test_answer_counts_llm_calls(conn):
+    llm = FakeLLM([tool_call("find_sightings", {"term": "van"}), say("At 12:24 [frame 15].")])
+    assert agent.answer(conn, "van?", llm=llm, cache={}).llm_calls == 2
 
 
 def test_invented_tool_name_is_corrected_and_retried(conn):
@@ -184,3 +201,28 @@ def test_search_frames_combines_window_zone_and_term(conn):
 
 def test_patrol_window_spans_first_to_last_frame(conn):
     assert tools.patrol_window(conn) == ("12:00", "00:01")
+
+
+# -- Fix A: poor visibility is never "no activity" ---------------------------------------------
+@pytest.fixture
+def foggy():
+    c = build([
+        (123, "2026-12-19T00:15:00", "main_gate", "clear", [person()]),
+        (124, "2026-12-19T00:20:00", "back_perimeter", "clear", []),
+        (125, "2026-12-19T00:25:00", "main_gate", "poor", []),
+    ])  # fmt: skip
+    timeline.process(c, allowlist=[])
+    return c
+
+
+def test_poor_visibility_frame_is_listed_with_note(foggy):
+    out = tools.frames_between(foggy, "00:20", "00:30")
+    (f,) = out["frames"]
+    assert f["frame_id"] == 125 and f["visibility"] == "poor"
+    assert f["note"] == "poor visibility: zone not confirmed"
+    assert out["frames_without_activity"] == 1  # only frame 124; 125 is not "empty"
+
+
+def test_zone_search_keeps_poor_visibility_frames(foggy):
+    gate = tools.search_frames(foggy, zone="main_gate")
+    assert [f["frame_id"] for f in gate["frames"]] == [123, 125]
