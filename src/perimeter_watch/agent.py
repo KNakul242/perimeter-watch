@@ -25,6 +25,19 @@ MAX_INPUT_CHARS = 500
 MAX_TOOL_RESULT_CHARS = 6000  # Groq free tier: 8K tokens per minute (D63)
 QA_CACHE = paths.ARTIFACTS_DIR / "qa_cache.json"
 
+# Offered in the dashboard and answered from QA_CACHE (D23); refresh the cache whenever the
+# extraction or rules change, so saved answers match the shipped data.
+SUGGESTED_QUESTIONS = [
+    "What happened between 12:00 and 12:30?",
+    "Show all truck events",
+    "When was the white van seen?",
+    "Show all people at the main gate",
+    "What happened between 23:55 and 00:20?",
+    "When did the drone report low battery?",
+    "When was the unknown vehicle at the garage?",
+]
+SUMMARY_QUESTION = "Summarize the whole patrol in one sentence."
+
 REFUSAL = (
     "I can only answer questions about this property's drone patrol: its footage, telemetry, "
     "alerts and logs."

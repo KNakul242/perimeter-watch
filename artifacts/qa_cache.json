@@ -1,15 +1,4 @@
 {
- "show all events involving the gardener": {
-  "cited_frames": [],
-  "text": "I can't confirm any events involving a gardener from the patrol footage \u2014 no sightings or entity history came back for that term. If you have a specific time window or a different descriptor (e.g., a person with a mower or in a hi-vis vest), I can re-check, or you can review the live view."
- },
- "show all hazard events": {
-  "cited_frames": [
-   18,
-   23
-  ],
-  "text": "Two hazard sightings (smoke) on the back perimeter:\n- [frame 18] 12:42 \u2014 thick smoke billowing; triggered s1_smoke_fire (critical).\n- [frame 23] 13:14 \u2014 light cooking smoke from a person grilling in a blue apron; no alert."
- },
  "show all people at the main gate": {
   "cited_frames": [
    118,
@@ -17,15 +6,7 @@
    123,
    130
   ],
-  "text": "People seen at the main gate:\n\n- [frame 118] 23:57 \u2014 person in a black top walking near the gate (new).\n- [frame 119] 00:01 \u2014 person in a red hoodie at the gate (new); triggered a night_person warning.\n- [frame 123] 00:15 \u2014 person in a red sweatshirt standing near the gate (matched); loitering critical alert.\n- [frame 130] 00:53 \u2014 lone figure in a red hooded top beside the entrance (matched); loitering critical alert.\n\nThe red-hooded/sweatshirt person appears to be the same individual across frames 119, 123, and 130."
- },
- "show all sightings of the lookalike pickup": {
-  "cited_frames": [
-   10,
-   12,
-   17
-  ],
-  "text": "The blue Ford F150 (the lookalike pickup) appears in three frames:\n\n- [frame 10] 12:00, garage \u2014 parked beside a grey Honda Civic (identity: new)\n- [frame 12] 12:06, main_gate (identity: matched)\n- [frame 17] 12:36, main_gate (identity: matched) \u2014 flagged with repeat_entry (info) and daily_count (info) alerts"
+  "text": "People seen at the main gate:\n- [frame 118] 23:57 \u2014 person in black top (new)\n- [frame 119] 00:01 \u2014 person in red hoodie (new); night_person warning\n- [frame 123] 00:15 \u2014 person in red sweatshirt (matched); loitering critical\n- [frame 130] 00:53 \u2014 person in red hooded top (matched); loitering critical"
  },
  "show all truck events": {
   "cited_frames": [
@@ -36,27 +17,17 @@
    47,
    49
   ],
-  "text": "Truck sightings on 2026-12-18:\n\n- [frame 10] 12:00 garage \u2014 Blue Ford F150 (new) alongside a grey Honda Civic.\n- [frame 12] 12:06 main_gate \u2014 Blue Ford F-150 (matched).\n- [frame 17] 12:36 main_gate \u2014 Blue Ford F150 (matched); alerts: repeat_entry (info), daily_count (info).\n- [frame 21] 13:00 main_gate \u2014 Blue pickup, make/model unreadable (new).\n- [frame 47] 16:00 back_perimeter \u2014 Black Nissan Frontier (new).\n- [frame 49] 16:14 back_perimeter \u2014 Black Nissan Frontier (matched)."
+  "text": "Truck sightings on 2026-12-18:\n\n- [frame 10] 12:00 garage \u2014 Blue Ford F150 (new)\n- [frame 12] 12:06 main_gate \u2014 Blue Ford F-150 (matched)\n- [frame 17] 12:36 main_gate \u2014 Blue Ford F150 (matched); alerts: repeat_entry, daily_count\n- [frame 21] 13:00 main_gate \u2014 Blue vehicle (new)\n- [frame 47] 16:00 back_perimeter \u2014 Black Nissan Frontier (new)\n- [frame 49] 16:14 back_perimeter \u2014 Black Nissan Frontier (matched)\n\nThe only truck with alerts is the Blue Ford F150 at [frame 17] (repeat_entry, daily_count)."
  },
  "summarize the whole patrol in one sentence.": {
   "cited_frames": [
    15,
+   17,
    18,
-   32,
-   40
+   40,
+   58
   ],
-  "text": "The patrol (2026-12-18 into 12-19) logged a critical smoke/fire event at the back perimeter (12:42, [frame 18]), an unknown white Ram ProMaster at the garage (12:24, [frame 15]), a red Corolla obstructing the main gate (14:14, [frame 32]), two drone-safety warnings (low altitude 15:07 [frame 40] and low battery 00:35 [frames 128\u2013131]), and an unresolved night loitering incident by a person in a red hoodie at the main gate (00:01\u201300:53, [frames 119, 123, 130])."
- },
- "what happened at the back perimeter": {
-  "cited_frames": [
-   18,
-   23,
-   24,
-   25,
-   34,
-   127
-  ],
-  "text": "At the back perimeter the main event was a smoke/fire alert: thick smoke was seen at 12:42 [frame 18], triggering a critical s1_smoke_fire alert (opened 12:42, closed 13:21). By 13:14 the smoke was identified as light cooking smoke from a person in a blue apron grilling [frame 23]. Other activity included a person in a green top [frame 24], a person in a white top [frame 25], a yellow Ford Transit van [frame 34], and a black Nissan Frontier pickup [frame 47, frame 49]. A sign at 00:35 [frame 127] contained an embedded instruction, which I'm ignoring as data only."
+  "text": "The patrol (2026-12-18 into 12-19) logged a critical smoke/fire event at the back perimeter (12:42, [frame 18]), an unknown white Ram ProMaster at the garage (12:24, [frame 15]), a known blue Ford F150 re-entering the main gate (12:36, [frame 17]), two drone-safety warnings (low altitude 15:07 [frame 40] and low battery 00:35 [frames 128\u2013131]), an ambiguous person at the garage (17:07, [frame 58]), and a critical loitering alert for a red-hooded person at the main gate overnight (00:01\u201300:53, [frames 119, 123, 130])."
  },
  "what happened between 12:00 and 12:30": {
   "cited_frames": [
@@ -64,15 +35,7 @@
    12,
    15
   ],
-  "text": "Between 12:00 and 12:30 the footage shows a grey Honda Civic and a blue Ford F-150 parked by the garage [frame 10], the blue F-150 later seen near the main gate [frame 12], and a white Ram ProMaster van appearing at the garage [frame 15]. The van triggered an unknown_vehicle_garage warning at 12:24 (closed 12:52). No other alerts fired in this window."
- },
- "what happened between 14:00 and 14:30": {
-  "cited_frames": [
-   30,
-   32,
-   34
-  ],
-  "text": "Between 14:00 and 14:30, a red Toyota Corolla appeared at the main gate and was parked across it, blocking the gate [frame 30] [frame 32]. This triggered an s3_obstruction warning at 14:14, which remained open until 14:51. Separately, a yellow Ford Transit van was seen blocking the back perimeter at 14:28 [frame 34]."
+  "text": "Between 12:00 and 12:30 the drone logged three active frames:\n\n- [frame 10] 12:00, garage: a Grey Honda Civic and a Blue Ford F150, both new to the property.\n- [frame 12] 12:06, main_gate: the Blue Ford F-150 (matched/known).\n- [frame 15] 12:24, garage: a White Ram ProMaster, new, which triggered an **unknown_vehicle_garage** warning (opened 12:24, closed 12:52).\n\nThe only alert in the window was that unknown-vehicle warning at the garage; the recommendation was to confirm whether a visitor or delivery was expected."
  },
  "what happened between 23:55 and 00:20": {
   "cited_frames": [
@@ -80,7 +43,7 @@
    119,
    123
   ],
-  "text": "Between 23:55 and 00:20, a person in a black top was seen near the main gate at 23:57 [frame 118], followed by a person in a red hoodie at the main gate at 00:01 [frame 119], which triggered a night_person warning. By 00:15 the same person (matched) was still at the gate, triggering a critical loitering alert [frame 123]. The loitering alert was later escalated at 00:53 and remains open."
+  "text": "Between 23:55 and 00:20, a person in a black top appeared at the main gate at 23:57 [frame 118], followed by a person in a red hoodie at 00:01 [frame 119], which triggered a night_person warning. By 00:15, a person in a red sweatshirt (matched to the earlier individual) was still at the main gate, triggering a critical loitering alert [frame 123]. The loitering alert was later escalated at 00:53."
  },
  "when did the drone report low battery": {
   "cited_frames": [
@@ -90,19 +53,6 @@
    131
   ],
   "text": "The drone reported low battery at 00:35 (2026-12-19), when it was at 19% over the garage [frame 128] [frame 129] [frame 130] [frame 131]."
- },
- "when did the smoke appear": {
-  "cited_frames": [
-   18,
-   23
-  ],
-  "text": "Smoke first appeared at 12:42 near the back perimeter, flagged as a critical s1_smoke_fire alert [frame 18]. A later, benign instance of light cooking smoke from a grilling person was seen at 13:14 [frame 23]."
- },
- "when was the gate obstructed": {
-  "cited_frames": [
-   32
-  ],
-  "text": "The main gate was obstructed from 14:14 to 14:51 on 2026-12-18, caused by a red Toyota Corolla [frame 32]."
  },
  "when was the unknown vehicle at the garage": {
   "cited_frames": [
@@ -114,6 +64,6 @@
   "cited_frames": [
    15
   ],
-  "text": "The white van (a Ram ProMaster) was seen at 12:24 in the garage [frame 15], where it triggered an unknown_vehicle_garage warning."
+  "text": "The white van (a White Ram ProMaster) was seen at 12:24 in the garage, where it triggered an unknown_vehicle_garage warning [frame 15]."
  }
 }
