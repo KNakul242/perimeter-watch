@@ -2,6 +2,7 @@
 frame ids, so every answer can cite frames (D19). Read-only."""
 
 import json
+import re
 import sqlite3
 from datetime import datetime, time, timedelta
 
@@ -45,8 +46,9 @@ def resolve_window(conn: sqlite3.Connection, start: str, end: str) -> tuple[str,
 
 def _objects(conn, frame_id: int) -> list[dict]:
     return [
-        {"type": r["object_type"], "description": describe(r["object_type"],
-         json.loads(r["attributes"])), "identity": r["identity"]}
+        {"type": r["object_type"], "identity": r["identity"],
+         "description": describe(r["object_type"], json.loads(r["attributes"]),
+                                 bool(r["controlled"]))}
         for r in conn.execute("SELECT * FROM observations WHERE frame_id = ?", (frame_id,))
     ]  # fmt: skip
 
@@ -84,10 +86,33 @@ def frames_between(conn: sqlite3.Connection, start: str, end: str) -> dict:
             "frames_without_activity": len(frames) - len(active)}  # fmt: skip
 
 
+def _term_variants(words: list[str]) -> list[list[str]]:
+    """The words as typed, plus their normalized forms (D55), so "red hoodie" also matches
+    "red sweatshirt" (both "red top") and "F-150" matches "F150"."""
+    from perimeter_watch.normalize import GARMENTS, _singular
+
+    variants = [words]
+    if any(_singular(w) in GARMENTS for w in words):  # a clothing description: "red hoodie"
+        variants.append(normalize("top", " ".join(words)).lower().split())
+    model = [normalize("model", w) for w in words]  # "F-150" -> "f150"
+    if model != words:
+        variants.append(model)
+    return [v for v in variants if v]
+
+
+def _obs_tokens(span: str, attrs: dict) -> set[str]:
+    text = " ".join([span] + [str(v.get("raw", "")) for v in attrs.values()]
+                    + [v["value"] for v in attrs.values()]).lower()  # fmt: skip
+    tokens = set(re.findall(r"[a-z0-9\-]+", text))
+    return tokens | {normalize("model", t) for t in tokens} | {
+        p for t in tokens for p in t.split("-")}  # fmt: skip
+
+
 def find_sightings(conn: sqlite3.Connection, term: str = "", zone: str | None = None) -> dict:
-    words = [w for w in term.lower().replace("-", " ").split() if w]
+    words = [w for w in term.lower().split() if w]
     want_type = next((TYPE_WORDS[w] for w in words if w in TYPE_WORDS), None)
     rest = [w for w in words if w not in TYPE_WORDS]
+    variants = _term_variants(rest) if rest else [[]]
     hits = []
     for r in conn.execute(
         "SELECT o.*, c.zone, c.ts FROM observations o JOIN frame_context c USING (frame_id) "
@@ -97,10 +122,13 @@ def find_sightings(conn: sqlite3.Connection, term: str = "", zone: str | None = 
             continue
         if want_type and r["object_type"] != want_type:
             continue
-        attrs = json.loads(r["attributes"])
-        text = " ".join([r["span"]] + [a["value"] for a in attrs.values()]).lower()
-        tokens = set(text.replace("-", " ").split()) | {normalize("model", t) for t in text.split()}
-        if all(tokens & TERMS.get(w, {w, normalize("model", w)}) for w in rest):
+        if want_type == "hazard" and r["controlled"]:
+            continue  # cooking smoke is not a hazard event (D13)
+        tokens = _obs_tokens(r["span"], json.loads(r["attributes"]))
+        if r["controlled"]:
+            tokens |= {"cooking", "controlled", "smoke"}
+        if any(all(tokens & TERMS.get(w, {w, normalize("model", w)}) for w in v)
+               for v in variants):  # fmt: skip
             if r["frame_id"] not in hits:
                 hits.append(r["frame_id"])
     rows = [conn.execute("SELECT * FROM frame_context WHERE frame_id = ?", (f,)).fetchone()

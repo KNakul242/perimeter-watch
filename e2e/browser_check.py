@@ -98,6 +98,10 @@ def main(url: str) -> int:
             return 1
         wait_idle(page, f)
         all_tabs_render(f, page, "initial load")
+        banner = f.locator('[data-testid="stAlertContentInfo"]').first.inner_text()
+        check("banner: one clause per alert, low altitude kept, no invented links",
+              "low altitude" in banner and "on scene" not in banner and "[frame 23]" not in banner,
+              banner[:160])  # fmt: skip
 
         # Alerts: count and order, top evidence open
         txt = goto_tab(f, page, "Alerts")

@@ -268,3 +268,12 @@ def test_presence_frames_are_citable():
 def test_citation_variants_are_normalized(raw, expected):
     text = agent.normalize_citations(raw)
     assert [int(n) for n in agent.CITE.findall(text)] == expected
+
+
+def test_absence_claim_on_last_step_is_removed_not_retried(conn):
+    replies = [tool_call("find_sightings", {"term": "van"})] * (agent.MAX_STEPS - 1)
+    replies += [say("Seen at 12:24 [frame 15]. It never returned.")]
+    llm = FakeLLM(replies)
+    res = agent.answer(conn, "did the van come back?", llm=llm, cache={})
+    assert res.source == "live" and res.cited_frames == [15]
+    assert "never returned" not in res.text and len(llm.requests) == agent.MAX_STEPS

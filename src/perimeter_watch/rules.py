@@ -43,7 +43,7 @@ def _display(word: str) -> str:
     return word.upper() if any(c.isdigit() for c in word) else word.title()
 
 
-def describe(otype: str, attrs: dict) -> str:
+def describe(otype: str, attrs: dict, controlled: bool = False) -> str:
     """Human description, e.g. 'Blue Ford F150', 'Person in red top'. Vehicles use normalized
     values, so one vehicle has one name however the caption spelled it (D55)."""
     raw = {k: v.get("raw", v.get("value")) for k, v in attrs.items()}
@@ -56,7 +56,7 @@ def describe(otype: str, attrs: dict) -> str:
     elif otype == "person":
         text = f"person in {raw['top']}" if raw.get("top") else "person"
     elif otype == "hazard":
-        text = raw.get("kind") or "hazard"
+        text = "cooking smoke (controlled)" if controlled else (raw.get("kind") or "hazard")
     else:
         text = otype
     return text[:1].upper() + text[1:]
@@ -71,6 +71,7 @@ class Obs:
     entity_id: int | None
     identity: str | None
     candidates: list[int]
+    controlled: bool = False
 
 
 @dataclass
@@ -98,6 +99,7 @@ class Rules:
         self.s3_passes: dict[str, set[int]] = {}
         self.s3_obs: dict[str, list[int]] = {}  # blocking observations per zone, all passes
         self.entries_by_day: dict[tuple[int, str], int] = {}
+        self.entry_events: dict[tuple[int, str], list[int]] = {}
 
     # -- helpers ----------------------------------------------------------------------------
     def _min_conf(self, rule: str) -> float:
@@ -107,21 +109,20 @@ class Rules:
         vals = {k: attrs[k]["value"] for k in ("color", "make", "model") if k in attrs}
         return any(all(vals.get(k) == a[k] for k in a) for a in self.allow)
 
-    def _evidence(self, alert_id: int, items: list[tuple[str, int, str]]) -> None:
-        for target, ident, kind in items:
-            col = {
-                "observation": "observation_id",
-                "event": "event_id",
-                "telemetry": "telemetry_id",
-            }
+    def _evidence(self, alert_id: int, items: list[tuple]) -> None:
+        """items: (target, id, kind) or (target, id, kind, note)."""
+        col = {"observation": "observation_id", "event": "event_id", "telemetry": "telemetry_id"}
+        for target, ident, kind, *rest in items:
             exists = self.conn.execute(
-                f"SELECT 1 FROM alert_evidence WHERE alert_id = ? AND {col[target]} = ?",
-                (alert_id, ident),
+                f"SELECT 1 FROM alert_evidence WHERE alert_id = ? AND {col[target]} = ? "
+                "AND kind = ?",
+                (alert_id, ident, kind),
             ).fetchone()
             if not exists:
                 self.conn.execute(
-                    f"INSERT INTO alert_evidence (alert_id, {col[target]}, kind) VALUES (?, ?, ?)",
-                    (alert_id, ident, kind),
+                    f"INSERT INTO alert_evidence (alert_id, {col[target]}, kind, note) "
+                    "VALUES (?, ?, ?, ?)",
+                    (alert_id, ident, kind, rest[0] if rest else None),
                 )
 
     def _raise(self, rule, key, severity, ts, message, recommendation, evidence, *,
@@ -195,23 +196,27 @@ class Rules:
     def on_frame(self, f: FrameCtx) -> None:
         obs = [o for o in f.observations if o.confidence >= self._min_conf("default")]
         night = self.t.night_start <= f.ts.time() < self.t.night_end
-        cooking = any(
-            o.object_type == "person"
-            and set(o.attrs.get("activity", {}).get("value", "").split()) & COOKING_WORDS
-            for o in obs
-        )
         for o in obs:
             ek = o.entity_id if o.entity_id is not None else f"obs{o.observation_id}"
             ev = [("observation", o.observation_id, "observed")]
             desc = describe(o.object_type, o.attrs)
             if o.identity == "ambiguous":
                 key = "ambiguous_review:" + ",".join(map(str, o.candidates))
+                amb_ev = list(ev)
+                for cand in o.candidates:  # the earlier sightings it could be
+                    last = self.conn.execute(
+                        "SELECT max(observation_id) FROM observations WHERE entity_id = ?",
+                        (cand,),
+                    ).fetchone()[0]
+                    if last is not None:
+                        note = f"candidate: earlier sighting of entity {cand}"
+                        amb_ev.append(("observation", last, "derived", note))
                 self._raise(
                     "ambiguous_review", key, "review", f.ts,
                     f"{desc} at {_zone(f.zone)}, {_hhmm(f.ts)} matches {len(o.candidates)} "
                     "people seen earlier; identity is ambiguous.",
                     "Review the cited frames to decide who this is before relying on counts.",
-                    ev, frame_id=f.frame_id, zone=f.zone,
+                    amb_ev, frame_id=f.frame_id, zone=f.zone,
                 )  # fmt: skip
             if o.object_type == "person" and night:
                 key = f"night_person:{ek}"
@@ -228,7 +233,7 @@ class Rules:
                 )  # fmt: skip
                 if f.zone is not None:
                     self.open[key]["zones"].add(f.zone)
-            if o.object_type == "hazard" and not cooking:
+            if o.object_type == "hazard" and not o.controlled:  # cooking smoke: D13
                 kind = o.attrs.get("kind", {}).get("value", "")
                 if set(kind.split()) & FIRE_WORDS:
                     self._raise(
@@ -239,12 +244,15 @@ class Rules:
                         ev, frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
                     )  # fmt: skip
             if o.object_type == "vehicle" and f.zone == "garage" and not self.known(o.attrs):
+                uv_ev = ev + [("observation", o.observation_id, "derived",
+                               "not on the allowlist: colour, make and model don't all match a "
+                               "registered vehicle")]  # fmt: skip
                 self._raise(
                     "unknown_vehicle_garage", f"unknown_vehicle_garage:{ek}", "warning", f.ts,
                     f"Unknown vehicle at the garage: {desc}, {_hhmm(f.ts)}.",
                     "Check whether a visitor or delivery is expected; if not, send security "
                     "to the garage.",
-                    ev, frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
+                    uv_ev, frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
                 )  # fmt: skip
         if f.zone is not None:
             self._entries(f, obs)
@@ -266,6 +274,10 @@ class Rules:
                 ("observation", o.observation_id, "observed"),
                 ("event", p["event_id"], "derived"),
             ]
+            day = f.ts.date().isoformat()
+            self.entry_events.setdefault((o.entity_id, day), []).append(p["event_id"])
+            prior = [("event", p["previous_event_id"], "derived")] if p.get(
+                "previous_event_id") else []  # prior stay + its confirmed absence  # fmt: skip
             gap = p["repeat_gap_min"]
             if gap is not None and gap <= self.t.repeat_window_min:
                 self._raise(
@@ -274,10 +286,9 @@ class Rules:
                     f"{gap:.0f} min after it was confirmed gone.",
                     "Note the movement; no action needed for a registered vehicle."
                     if known else "Find out why an unregistered vehicle keeps returning.",
-                    ev, frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
+                    ev + prior, frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
                     event_id=p["event_id"],
                 )  # fmt: skip
-            day = f.ts.date().isoformat()
             n = self.entries_by_day[(o.entity_id, day)] = (
                 self.entries_by_day.get((o.entity_id, day), 0) + 1
             )
@@ -287,7 +298,8 @@ class Rules:
                     f"{desc} entered {n} times today (latest {_zone(f.zone)}, {_hhmm(f.ts)}).",
                     "Logged for the daily record." if known
                     else "Repeated visits by an unregistered vehicle: verify its purpose.",
-                    ev, frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
+                    ev + [("event", e, "derived") for e in self.entry_events[(o.entity_id, day)]],
+                    frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone,
                 )  # fmt: skip
 
     def _obstruction(self, f: FrameCtx, obs: list[Obs]) -> None:
@@ -336,7 +348,9 @@ class Rules:
                 f"(since {_hhmm(p.first_ts)}).",
                 "Dispatch security to challenge and identify the person."
                 if sev == "critical" else "Watch the next pass; prepare to dispatch security.",
-                [("observation", o.observation_id, "observed"), ("event", p.event_id, "derived")],
+                [("observation", oid, "observed") for (oid,) in self.conn.execute(
+                    "SELECT observation_id FROM event_observations WHERE event_id = ?",
+                    (p.event_id,))] + [("event", p.event_id, "derived")],  # every pass  # fmt: skip
                 frame_id=f.frame_id, entity_id=o.entity_id, zone=f.zone, event_id=p.event_id,
                 passes=n,
             )  # fmt: skip
@@ -355,7 +369,8 @@ class Rules:
 def load_obs(conn: sqlite3.Connection, frame_id: int) -> list[Obs]:
     return [
         Obs(r["observation_id"], r["object_type"], r["confidence"], json.loads(r["attributes"]),
-            r["entity_id"], r["identity"], json.loads(r["identity_candidates"] or "[]"))
+            r["entity_id"], r["identity"], json.loads(r["identity_candidates"] or "[]"),
+            bool(r["controlled"]))
         for r in conn.execute(
             "SELECT * FROM observations WHERE frame_id = ? ORDER BY observation_id", (frame_id,)
         )

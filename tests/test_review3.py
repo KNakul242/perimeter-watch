@@ -23,7 +23,7 @@ def test_prompt_forbids_absence_claims_and_rule_ids():
     p = agent.SYSTEM_PROMPT
     assert "Zones are only in view on patrol passes" in p
     assert "Never state a duration, a departure" in p
-    assert "Use alert names, never rule ids" in p
+    assert "Use readable alert and zone names, never ids" in p
 
 
 def test_entity_history_exposes_confirmed_absence(van):
@@ -76,3 +76,9 @@ def test_repeated_readings_collapse_to_one_line():
 
 def test_alert_names_live_in_one_place():
     assert set(rules.ALERT_NAMES) >= {"s3_obstruction", "loitering", "unknown_vehicle_garage"}
+
+
+def test_answer_cleanup_uses_readable_zone_names():
+    assert agent._names_for_ids("seen at main_gate and back_perimeter") == (
+        "seen at main gate and back perimeter"
+    )

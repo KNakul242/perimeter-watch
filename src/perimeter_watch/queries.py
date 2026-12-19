@@ -77,7 +77,7 @@ def evidence_chain(conn: sqlite3.Connection, alert_id: int) -> list[dict]:
     for ev in conn.execute(
         "SELECT * FROM alert_evidence WHERE alert_id = ? ORDER BY evidence_id", (alert_id,)
     ):
-        item = {"kind": ev["kind"], "frame_id": None, "telemetry": None}
+        item = {"kind": ev["kind"], "frame_id": None, "telemetry": None, "note": ev["note"]}
         if ev["observation_id"] is not None:
             o = conn.execute(
                 "SELECT o.*, c.ts, c.zone, c.caption FROM observations o "

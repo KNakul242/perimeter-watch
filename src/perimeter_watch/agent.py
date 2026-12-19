@@ -75,7 +75,8 @@ Rules:
 - Zones are only in view on patrol passes. Never state a duration, a departure, or that
   something didn't return or never happened. Say 'last seen at [frame N]', 'confirmed absent at
   [frame M]' (only when a tool says so), or 'not seen again in the patrol footage', with
-  citations. Use alert names, never rule ids.
+  citations. Use readable alert and zone names, never ids like unknown_vehicle_garage or
+  main_gate.
 - Be brief: two to five sentences, or a short list.
 - If the question is not about this property's patrol, reply with exactly the single word
   OFF_TOPIC and nothing else."""
@@ -336,6 +337,8 @@ def _names_for_ids(text: str) -> str:
 
     for rid, name in ALERT_NAMES.items():
         text = text.replace(rid, name)
+    for zid in ("main_gate", "back_perimeter"):  # readable zone names (garage is already one)
+        text = text.replace(zid, zid.replace("_", " "))
     return text
 
 
@@ -428,7 +431,7 @@ def answer(conn: sqlite3.Connection, question: str, llm: Callable | None = None,
             return Result(REFUSAL, source="refusal", tool_calls=calls, llm_calls=n_calls,
                           **provider_info())  # fmt: skip
         text = normalize_citations(_names_for_ids(text))  # deterministic clean-up
-        if ABSENCE_PHRASES.search(text) and not absence_retry:
+        if ABSENCE_PHRASES.search(text) and not absence_retry and steps < MAX_STEPS:
             absence_retry = True  # one correction, then enforce by removal
             messages.append({"role": "assistant", "content": text})
             messages.append({"role": "user", "content": ABSENCE_RETRY})
