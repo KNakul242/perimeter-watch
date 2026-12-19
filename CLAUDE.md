@@ -42,7 +42,7 @@ Update this section at each merge into `develop`: phase, branch, what works, wha
 - Phase 6 merged: dashboard in `streamlit_app.py` (Alerts with evidence chain, Ask, Frames, Log, About); rate limits in `ratelimit.py`.
 - Phase 7 merged: `evals/experiments.py`, `evals/scale_bench.py`, live path `live.py` (`python -m perimeter_watch.live`).
 - Phase 8 merged: deployed from `main`; keep-alive is manual (D67), no workflow.
-- Remaining: Nakul's logged-out check of the live URL; report and video are Nakul's (D51).
+- Live app verified (two windows, all tabs) on main 00045ec. Prompt v4 shipped (I-012). Report and video are Nakul's (D51).
 
 ## Hard rules that are easy to break by accident
 
