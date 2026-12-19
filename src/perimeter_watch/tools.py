@@ -99,6 +99,30 @@ def find_sightings(conn: sqlite3.Connection, term: str = "", zone: str | None = 
     return {"term": term, "zone": zone, "frames": [_frame(conn, r) for r in rows]}
 
 
+def patrol_window(conn: sqlite3.Connection) -> tuple[str, str]:
+    """First and last frame time (HH:MM, patrol clock)."""
+    lo, hi = conn.execute("SELECT min(ts), max(ts) FROM frames").fetchone()
+    return lo[11:16], hi[11:16]
+
+
+def search_frames(conn: sqlite3.Connection, start: str | None = None, end: str | None = None,
+                  term: str = "", zone: str | None = None) -> dict:  # fmt: skip
+    """Frames with activity matching ALL given filters: time window (default: whole patrol),
+    zone, object term. A filter only ever narrows the result, never switches its meaning."""
+    if start or end:
+        lo, hi = patrol_window(conn)
+        s, e = resolve_window(conn, start or lo, end or hi)
+    else:
+        s, e = conn.execute("SELECT min(ts), max(ts) FROM frames").fetchone()
+    frames = frames_between(conn, s, e)["frames"]
+    if zone:
+        frames = [f for f in frames if f["zone"] == zone]
+    if term.strip():
+        ids = {f["frame_id"] for f in find_sightings(conn, term, zone)["frames"]}
+        frames = [f for f in frames if f["frame_id"] in ids]
+    return {"window": [s, e], "zone": zone, "term": term, "frames": frames}
+
+
 def list_alerts(conn: sqlite3.Connection, rule: str | None = None, start: str | None = None,
                 end: str | None = None) -> dict:  # fmt: skip
     q, args = "SELECT * FROM alerts WHERE 1=1", []

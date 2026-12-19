@@ -165,3 +165,22 @@ def test_oversized_tool_result_says_what_was_omitted():
     text, shown = agent.fit_result(big, limit=3000)
     assert len(text) <= 3000 and "omitted" in text
     assert shown == set(range(len(shown)))  # citations allowed only for frames the model saw
+
+
+# -- combined frame filters (dashboard Frames tab) -------------------------------------------
+def test_search_frames_combines_window_zone_and_term(conn):
+    every = tools.search_frames(conn)
+    assert [f["frame_id"] for f in every["frames"]] == [10, 15, 18, 118, 119]  # whole patrol
+    gate = tools.search_frames(conn, zone="main_gate")
+    assert [f["frame_id"] for f in gate["frames"]] == [118, 119]
+    # a zone filter never widens a time window: it narrows it
+    narrow = tools.search_frames(conn, start="12:00", end="12:30", zone="main_gate")
+    assert narrow["frames"] == []
+    garage_noon = tools.search_frames(conn, start="12:00", end="12:30", zone="garage")
+    assert [f["frame_id"] for f in garage_noon["frames"]] == [10, 15]
+    vans = tools.search_frames(conn, term="van", zone="garage")
+    assert [f["frame_id"] for f in vans["frames"]] == [15]
+
+
+def test_patrol_window_spans_first_to_last_frame(conn):
+    assert tools.patrol_window(conn) == ("12:00", "00:01")

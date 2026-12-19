@@ -193,29 +193,22 @@ def _frames_table(frames: list[dict], conn) -> None:
 
 
 def frames_tab(conn) -> None:
-    by_time, by_object = st.columns(2)
-    with by_time:
-        st.markdown("**By time** (HH:MM on the patrol clock)")
-        a, b = st.columns(2)
-        start = a.text_input("From", "12:00")
-        end = b.text_input("To", "12:30")
-    with by_object:
-        st.markdown("**By object**")
-        a, b = st.columns(2)
-        term = a.text_input("Object", "", placeholder="truck, white van, person, smoke")
-        zone = b.selectbox("Zone", ["any", "main_gate", "garage", "back_perimeter"])
+    lo, hi = tools.patrol_window(conn)
+    st.caption("All filters apply together. Times are HH:MM on the patrol clock "
+               f"(this patrol: {lo} to {hi}, past midnight).")  # fmt: skip
+    a, b, c, d = st.columns(4)
+    start = a.text_input("From", lo)
+    end = b.text_input("To", hi)
+    zone = c.selectbox("Zone", ["any", "main_gate", "garage", "back_perimeter"])
+    term = d.text_input("Object", "", placeholder="truck, white van, person, smoke")
     try:
-        if term.strip() or zone != "any":
-            out = tools.find_sightings(conn, term, None if zone == "any" else zone)
-            st.caption(f"{len(out['frames'])} frames match '{term or 'anything'}'"
-                       + ("" if zone == "any" else f" at {zone}"))  # fmt: skip
-        else:
-            out = tools.frames_between(conn, start, end)
-            st.caption(f"{len(out['frames'])} frames with activity; "
-                       f"{out['frames_without_activity']} empty frames in the window")  # fmt: skip
-        _frames_table(out["frames"], conn)
+        out = tools.search_frames(conn, start, end, term, None if zone == "any" else zone)
     except ValueError as e:
-        st.warning(f"Couldn't read that query: {e}")
+        st.warning(f"Couldn't read that time window: {e}")
+        return
+    applied = [f"{start} to {end}", f"zone {zone}", f"object '{term}'" if term.strip() else ""]
+    st.caption(f"{len(out['frames'])} frames with activity · " + " · ".join(filter(None, applied)))
+    _frames_table(out["frames"], conn)
 
 
 def log_tab(conn) -> None:
