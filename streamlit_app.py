@@ -5,28 +5,23 @@ The database is rebuilt once per server process with no LLM call and is read-onl
 from the committed cache, so the app never shows a dead screen (D23).
 """
 
+import logging
 import time
 import uuid
 
 import pandas as pd
 import streamlit as st
 
-from perimeter_watch import agent, patrol, queries, scores, startup, store, tools
+from perimeter_watch import agent, patrol, queries, rules, scores, startup, store, tools
 from perimeter_watch.ratelimit import RateLimiter
 
+log = logging.getLogger(__name__)
 st.set_page_config(page_title="Perimeter Watch", page_icon="🛰️", layout="wide")
 
 SEVERITY = {"critical": "🔴 Critical", "warning": "🟠 Warning", "review": "🔵 Review",
             "info": "⚪ Info"}  # fmt: skip
-RULE_NAMES = {
-    "night_person": "Person at night", "loitering": "Loitering",
-    "repeat_entry": "Repeat entry", "daily_count": "Daily entry count",
-    "unknown_vehicle_garage": "Unknown vehicle at garage", "s1_smoke_fire": "Smoke / fire",
-    "s2_drone_safety": "Drone safety", "s3_obstruction": "Obstruction",
-    "ambiguous_review": "Identity needs review",
-}  # fmt: skip
+RULE_NAMES = rules.ALERT_NAMES
 SUGGESTED = agent.SUGGESTED_QUESTIONS
-SUMMARY_KEY = agent.cache_key(agent.SUMMARY_QUESTION)
 
 
 # Keyed on a build id: Streamlit keeps cache_resource across redeploys in the same process, so
@@ -110,28 +105,46 @@ def highlight(caption: str, span: str) -> str:
     return caption.replace(span, f"**{span}**", 1) if span and span in caption else caption
 
 
+def zone_label(zone: str | None) -> str:
+    return zone.replace("_", " ") if zone else "zone unknown"
+
+
 def evidence(alert_id: int) -> None:
-    for item in queries.evidence_chain(_conn(BUILD), alert_id):
-        tag = {"observed": "👁 observed", "derived": "⚙ derived", "inferred": "✨ inferred"}
+    """Why it fired (D2a). Consecutive telemetry readings collapse to first, last and count."""
+    tag = {"observed": "👁 observed", "derived": "⚙ derived", "inferred": "✨ inferred"}
+    items = queries.evidence_chain(_conn(BUILD), alert_id)
+    i = 0
+    while i < len(items):
+        item = items[i]
         when = item["ts"][11:16]
-        if item["source"] == "observation":
+        if item["source"] == "telemetry":
+            run = [item]
+            while i + 1 < len(items) and items[i + 1]["source"] == "telemetry":
+                i += 1
+                run.append(items[i])
+            a, b = run[0]["telemetry"], run[-1]["telemetry"]
+            span = when if len(run) == 1 else f"{when}–{run[-1]['ts'][11:16]}, {len(run)} readings"
+            st.markdown(
+                f"{tag[item['kind']]} · telemetry {span} over {zone_label(item['zone'])} · "
+                f"battery {a['battery_pct']:.0f}→{b['battery_pct']:.0f}% · altitude "
+                f"{a['altitude_m']:.0f}→{b['altitude_m']:.0f} m"
+            )
+        elif item["source"] == "observation":
+            note = f" · **{item['note']}**" if item.get("note") else ""
             st.markdown(
                 f"{tag[item['kind']]} · frame {item['frame_id']} · {when} · "
-                f"{item['zone'] or 'zone unknown'} · confidence {item['confidence']:.2f}  \n"
+                f"{zone_label(item['zone'])} · confidence {item['confidence']:.2f}{note}  \n"
                 f"> {highlight(item['caption'], item['span'])}"
             )
-        elif item["source"] == "event":
-            state = (item["presence_state"] or "").replace("_", " ")
-            st.markdown(
-                f"{tag[item['kind']]} · presence at {item['zone']} from frame {item['frame_id']} "
-                f"to frame {item['end_frame_id']} · state: {state}"
-            )
         else:
-            t = item["telemetry"]
+            state = (item["presence_state"] or "").replace("_", " ")
+            gone = (f" · confirmed absent at frame {item['absent_frame_id']}"
+                    if item.get("absent_frame_id") else "")  # fmt: skip
             st.markdown(
-                f"{tag[item['kind']]} · telemetry {when} over {item['zone']} · "
-                f"battery {t['battery_pct']:.0f}% · altitude {t['altitude_m']:.0f} m"
+                f"{tag[item['kind']]} · presence at {zone_label(item['zone'])} from frame "
+                f"{item['frame_id']} to frame {item['end_frame_id']} · {state}{gone}"
             )
+        i += 1
 
 
 def alerts_tab(conn) -> None:
@@ -183,9 +196,15 @@ def ask_tab() -> None:
                           placeholder="e.g. How often did the F150 come in today?")  # fmt: skip
         if st.form_submit_button("Ask") and q.strip():
             st.session_state["asked"] = q.strip()
-    if "asked" in st.session_state:
-        st.markdown(f"**Q:** {st.session_state['asked']}")
-        show_answer(ask(st.session_state["asked"]))
+            st.session_state.setdefault("answers", {}).pop(q.strip(), None)  # a fresh answer
+    asked = st.session_state.get("asked")
+    if asked:
+        st.markdown(f"**Q:** {asked}")
+        answers = st.session_state.setdefault("answers", {})
+        if asked not in answers:  # computed once per ask, never on unrelated reruns
+            with st.spinner("Answering…"):
+                answers[asked] = ask(asked)
+        show_answer(answers[asked])
 
 
 def _frames_table(frames: list[dict], conn) -> None:
@@ -200,7 +219,8 @@ def _frames_table(frames: list[dict], conn) -> None:
         r["frame_id"]: r["caption"] for r in conn.execute("SELECT frame_id, caption FROM frames")
     }
     st.dataframe(pd.DataFrame([{
-        "frame": f["frame_id"], "time": f"{f['date'][5:]} {f['time']}", "zone": f["zone"],
+        "frame": f["frame_id"], "time": f"{f['date'][5:]} {f['time']}",
+        "zone": zone_label(f["zone"]),
         "objects": "; ".join(o["description"] for o in f["objects"]) or (f.get("note") or ""),
         "alerts": ", ".join(f["alerts"]),
         "flags": " ".join(filter(None, [
@@ -217,12 +237,15 @@ def frames_tab(conn) -> None:
     a, b, c, d = st.columns(4)
     start = a.text_input("From", lo)
     end = b.text_input("To", hi)
-    zone = c.selectbox("Zone", ["any", "main_gate", "garage", "back_perimeter"], key="frames-zone")
+    zone = c.selectbox("Zone", ["any", "main_gate", "garage", "back_perimeter"],
+                       format_func=lambda z: z if z == "any" else zone_label(z),
+                       key="frames-zone")  # fmt: skip
     term = d.text_input("Object", "", placeholder="truck, white van, person, smoke")
     try:
         out = tools.search_frames(conn, start, end, term, None if zone == "any" else zone)
     except ValueError as e:
-        st.warning(f"Couldn't read that time window: {e}")
+        st.warning("Use HH:MM for times, e.g. 23:55 (the patrol runs past midnight).")
+        log.info("bad time window %r–%r: %s", start, end, e)
         return
     applied = [f"{start} to {end}", f"zone {zone}", f"object '{term}'" if term.strip() else ""]
     st.caption(f"{len(out['frames'])} frames with activity · " + " · ".join(filter(None, applied)))
@@ -346,13 +369,8 @@ def patrol_tab() -> None:
         left, right = st.columns([3, 2])
         with left:
             last = st.session_state.get("patrol_last", [])
-            for e in last:
-                if e.kind == "reading":
-                    r = e.reading
-                    for a in e.alerts:
-                        st.error(f"Telemetry {e.ts[11:16]} (between frames) · battery "
-                                 f"{r['battery_pct']:.0f}% · altitude {r['altitude_m']:.0f} m "
-                                 f"→ {BADGE[a['severity']]} {a['message']}")  # fmt: skip
+            for line in patrol.reading_lines(last):
+                st.error(line) if "still open" not in line else st.caption(line)
             frames = [e for e in last if e.kind == "frame"]
             if frames:
                 _show_frame(frames[-1])
@@ -373,9 +391,7 @@ def main() -> None:
     st.title("Perimeter Watch")
     st.caption("Drone security analyst for one property: alerts with cited evidence, and answers "
                "about past footage.")  # fmt: skip
-    summary = agent.load_cache().get(SUMMARY_KEY)
-    if summary:
-        st.info(summary["text"])
+    st.info(queries.alert_summary(conn)[0])  # from the alert cards, never an LLM (D66)
     counts = dict(
         conn.execute("SELECT severity, count(*) FROM alerts GROUP BY severity").fetchall()
     )

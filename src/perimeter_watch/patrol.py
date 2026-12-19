@@ -101,3 +101,36 @@ class PatrolSession:
         if not ms:
             return 0.0, 0.0
         return statistics.median(ms), ms[int(0.95 * (len(ms) - 1))]
+
+
+def reading_lines(events: list) -> list[str]:
+    """Telemetry readings between frames, for display. A reading that opens or escalates an
+    alert gets its own line; a run of readings that only add evidence to an open alert is
+    collapsed into one line ("6 readings, 19→18%, alert still open")."""
+    lines, run = [], []
+
+    def flush():
+        if run:
+            b0, b1 = run[0].reading["battery_pct"], run[-1].reading["battery_pct"]
+            a0, a1 = run[0].reading["altitude_m"], run[-1].reading["altitude_m"]
+            lines.append(f"{len(run)} readings {run[0].ts[11:16]}–{run[-1].ts[11:16]}, "
+                         f"battery {b0:.0f}→{b1:.0f}%, altitude {a0:.0f}→{a1:.0f} m, "
+                         "alert still open")  # fmt: skip
+            run.clear()
+
+    for e in events:
+        if e.kind != "reading":
+            continue
+        changes = {a["change"] for a in e.alerts}
+        if changes and changes <= {"evidence"}:
+            run.append(e)
+            continue
+        flush()
+        for a in e.alerts:
+            if a["change"] != "evidence":
+                r = e.reading
+                lines.append(f"Telemetry {e.ts[11:16]} (between frames) · battery "
+                             f"{r['battery_pct']:.0f}% · altitude {r['altitude_m']:.0f} m → "
+                             f"{a['change']}: {a['message']}")  # fmt: skip
+    flush()
+    return lines

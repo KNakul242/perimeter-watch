@@ -110,7 +110,7 @@ def _frame_view(conn: sqlite3.Connection, frame_id: int) -> dict:
         if o["object_type"] == "sign":
             signs.append(attrs.get("text", {}).get("raw") or o["span"])
         else:
-            objects.append(describe(o["object_type"], attrs))
+            objects.append(describe(o["object_type"], attrs, bool(o["controlled"])))
     if c["visibility"] is None:
         status = "not extracted: zone not confirmed"
     elif c["visibility"] == "poor":

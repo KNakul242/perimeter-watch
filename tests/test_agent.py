@@ -165,7 +165,7 @@ def test_invented_tool_name_is_corrected_and_retried(conn):
     res = agent.answer(conn, "When was the van seen?", llm=llm, cache={})
     assert res.cited_frames == [15]
     nudges = [m["content"] for m in llm.requests[-1]["messages"]
-              if m["role"] == "system" and "does not exist" in m["content"]]  # fmt: skip
+              if m["role"] == "user" and "does not exist" in m["content"]]  # fmt: skip
     assert nudges and "frames_between" in nudges[0] and "find_sightings" in nudges[0]
 
 
@@ -226,3 +226,54 @@ def test_poor_visibility_frame_is_listed_with_note(foggy):
 def test_zone_search_keeps_poor_visibility_frames(foggy):
     gate = tools.search_frames(foggy, zone="main_gate")
     assert [f["frame_id"] for f in gate["frames"]] == [123, 125]
+
+
+def test_last_step_forces_an_answer_from_gathered_evidence(conn):
+    # The model may keep calling tools; on the last step it gets no tools and must answer.
+    replies = [tool_call("find_sightings", {"term": "van"})] * (agent.MAX_STEPS - 1)
+    replies += [say("Last seen at 12:24 [frame 15].")]
+    llm = FakeLLM(replies)
+    res = agent.answer(conn, "did the van come back?", llm=llm, cache={})
+    assert res.source == "live" and res.cited_frames == [15]
+    assert "tools" not in llm.requests[-1]
+    assert all("tools" in r for r in llm.requests[:-1])
+
+
+def test_system_message_only_first_in_every_request(conn):
+    # Cerebras (Qwen chat template) rejects a system message anywhere but first.
+    replies = [agent.ToolUseFailed("x"), tool_call("find_sightings", {"term": "van"})]
+    replies += [say("It never returned [frame 15].")]  # absence claim -> corrective turn
+    replies += [tool_call("find_sightings", {"term": "van"})] * agent.MAX_STEPS
+    replies += [say("Last seen at 12:24 [frame 15].")]
+    llm = FakeLLM(replies)
+    agent.answer(conn, "did the van come back?", llm=llm, cache={})
+    snapshots = [list(r["messages"]) for r in llm.requests]
+    for msgs in snapshots:
+        assert [i for i, m in enumerate(msgs) if m["role"] == "system"] == [0]
+
+
+def test_presence_frames_are_citable():
+    found = agent._frame_ids({"presences": [{"last_seen_frame": 15, "first_seen_frame": 15,
+                                             "confirmed_absent_at_frame": 20}]})  # fmt: skip
+    assert found == {15, 20}
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("citing frames [128] [129] [130]", [128, 129, 130]),
+    ("see [frames 10, 12 and 15]", [10, 12, 15]),
+    ("low battery [frames 128–131]", [128, 129, 130, 131]),
+    ("at 12:24 [frame 15]", [15]),
+    ("battery at 19% [2] of [3] readings", []),  # bare brackets are never citations
+])  # fmt: skip
+def test_citation_variants_are_normalized(raw, expected):
+    text = agent.normalize_citations(raw)
+    assert [int(n) for n in agent.CITE.findall(text)] == expected
+
+
+def test_absence_claim_on_last_step_is_removed_not_retried(conn):
+    replies = [tool_call("find_sightings", {"term": "van"})] * (agent.MAX_STEPS - 1)
+    replies += [say("Seen at 12:24 [frame 15]. It never returned.")]
+    llm = FakeLLM(replies)
+    res = agent.answer(conn, "did the van come back?", llm=llm, cache={})
+    assert res.source == "live" and res.cited_frames == [15]
+    assert "never returned" not in res.text and len(llm.requests) == agent.MAX_STEPS
