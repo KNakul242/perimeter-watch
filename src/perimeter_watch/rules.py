@@ -34,7 +34,7 @@ def _zone(z: str | None) -> str:
 
 
 def _hhmm(ts: datetime) -> str:
-    return ts.strftime("%H:%M")
+    return ts.strftime("%H:%M")  # message text; seconds are display-only (clip)
 
 
 def _display(word: str) -> str:
@@ -219,7 +219,8 @@ class Rules:
                 self._raise(
                     "ambiguous_review", key, "review", f.ts,
                     f"{desc} at {_zone(f.zone)}, {_hhmm(f.ts)} matches {len(o.candidates)} "
-                    "people seen earlier; identity is ambiguous.",
+                    f"{'people' if o.object_type == 'person' else 'objects'} seen earlier; "
+                    "identity is ambiguous.",
                     "Review the cited frames to decide who this is before relying on counts.",
                     amb_ev, frame_id=f.frame_id, zone=f.zone,
                 )  # fmt: skip

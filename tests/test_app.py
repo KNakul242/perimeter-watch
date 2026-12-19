@@ -52,7 +52,7 @@ def test_frames_tab_filters_only_narrow(app):
         return int(cap.split()[0])
 
     everything = count()
-    app.selectbox(key="frames-zone").set_value("main_gate").run(timeout=60)
+    app.selectbox(key="default::frames-zone").set_value("main_gate").run(timeout=60)
     gate = count()
     assert not app.exception and 0 < gate <= everything
 
@@ -61,7 +61,7 @@ def test_live_patrol_step_and_jump(app):
     app.button(key="patrol-step").click().run(timeout=60)
     assert not app.exception
     assert any("Frame 1 " in m.value for m in app.markdown)
-    app.selectbox(key="patrol-preset").set_value(
+    app.selectbox(key="default::patrol-preset").set_value(
         "12:20 · unknown van").run(timeout=60)  # fmt: skip
     app.button(key="patrol-go").click().run(timeout=60)
     app.button(key="patrol-step").click().run(timeout=60)
@@ -71,7 +71,7 @@ def test_live_patrol_step_and_jump(app):
 
 
 def test_live_patrol_fog_frame_label(app):
-    app.selectbox(key="patrol-preset").set_value(
+    app.selectbox(key="default::patrol-preset").set_value(
         "23:55 · midnight: night person, loitering, fog, escalation").run(timeout=60)  # fmt: skip
     app.button(key="patrol-go").click().run(timeout=60)
     for _ in range(8):  # 118, 119, ..., 125
@@ -148,6 +148,6 @@ def test_new_code_replaces_stale_modules_in_a_long_lived_process(monkeypatch):
 
 
 def test_replay_panel_shows_a_diff(app):
-    app.slider(key="replay-passes").set_value(3).run(timeout=60)
+    app.slider(key="default::replay-passes").set_value(3).run(timeout=60)
     assert not app.exception
     assert any("1 changed" in c.value for c in app.caption)
