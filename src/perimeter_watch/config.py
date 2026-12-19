@@ -56,3 +56,7 @@ def load_allowlist(path: Path = paths.ALLOWLIST) -> list[dict[str, str]]:
 # exact local weights; bumping either value invalidates every cached frame.
 EXTRACTION_MODEL = "qwen3.5:9b@d63f830f28d5"
 PROMPT_VERSION = "v3"
+
+# Confidence an observation needs before a rule may act on it (D3). Recall-favouring (D20);
+# the phase 7 sweep varies it.
+RULE_MIN_CONFIDENCE: dict[str, float] = {"default": 0.5}

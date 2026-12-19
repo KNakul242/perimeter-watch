@@ -79,5 +79,8 @@ def rebuild(
     conn.commit()
     engine = timeline.process(conn)
     counts["entities"] = len(engine.entities)
+    steps = sorted(engine.step_ms)
+    counts["rule_step_ms_p50"] = round(steps[len(steps) // 2], 3) if steps else 0
+    counts["rule_step_ms_p95"] = round(steps[int(0.95 * (len(steps) - 1))], 3) if steps else 0
     log.info("rebuild: %s", counts)
     return counts

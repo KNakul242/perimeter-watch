@@ -15,12 +15,26 @@ def person(top="red hoodie", conf=0.9, **extra):
     return ("person", conf, {"top": top, **extra})
 
 
-def build(frames: list[tuple]) -> "store.sqlite3.Connection":
-    """frames: (frame_id, "HH:MM" or iso ts, zone|None, visibility, [objects])."""
+def hazard(kind="smoke", conf=0.9):
+    return ("hazard", conf, {"kind": kind})
+
+
+def _iso(ts: str) -> str:
+    return ts if "T" in ts else f"2026-12-18T{ts}:00"
+
+
+def build(frames: list[tuple], readings: list[tuple] = ()) -> "store.sqlite3.Connection":
+    """frames: (frame_id, "HH:MM" or iso ts, zone|None, visibility, [objects]).
+    readings: extra telemetry (ts, zone, altitude_m, battery_pct), merged by time."""
     conn = store.connect(":memory:")
     store.init_schema(conn)
+    for ts, zone, alt, bat in readings:
+        conn.execute(
+            "INSERT INTO telemetry (ts, location, altitude_m, battery_pct) VALUES (?,?,?,?)",
+            (_iso(ts), zone, alt, bat),
+        )
     for fid, ts, zone, vis, objects in frames:
-        ts = ts if "T" in ts else f"2026-12-18T{ts}:00"
+        ts = _iso(ts)
         tid = None
         if zone is not None:
             tid = conn.execute(

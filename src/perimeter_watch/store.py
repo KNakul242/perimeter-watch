@@ -102,14 +102,23 @@ CREATE TABLE IF NOT EXISTS event_observations (
 CREATE TABLE IF NOT EXISTS alerts (
     alert_id       INTEGER PRIMARY KEY,
     rule           TEXT NOT NULL,
-    episode_key    TEXT NOT NULL,                 -- D57
+    episode_key    TEXT NOT NULL,                 -- one alert per episode (D57)
     event_id       INTEGER REFERENCES events(event_id),
-    severity       TEXT NOT NULL CHECK (severity IN {_in(SEVERITIES)}),
+    entity_id      INTEGER REFERENCES entities(entity_id),
+    zone           TEXT,
+    severity       TEXT NOT NULL CHECK (severity IN {_in(SEVERITIES)}),  -- current
+    opened_severity TEXT NOT NULL CHECK (opened_severity IN {_in(SEVERITIES)}),
     opened_ts      TEXT NOT NULL,
+    opened_frame_id INTEGER REFERENCES frames(frame_id),
+    opened_telemetry_id INTEGER REFERENCES telemetry(telemetry_id),
+    escalated_ts   TEXT,                          -- re-notified when severity rose
+    escalated_frame_id INTEGER REFERENCES frames(frame_id),
+    last_ts        TEXT NOT NULL,
     closed_ts      TEXT,
-    log_line       TEXT,
-    message        TEXT,
-    recommendation TEXT
+    closed_frame_id INTEGER REFERENCES frames(frame_id),
+    passes         INTEGER,
+    message        TEXT NOT NULL,
+    recommendation TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS alert_evidence (
     evidence_id    INTEGER PRIMARY KEY,
