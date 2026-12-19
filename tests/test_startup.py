@@ -29,3 +29,27 @@ def test_rebuild_reproduces_the_same_alerts(tmp_path, monkeypatch):
 
     first = snapshot()
     assert first and snapshot() == first
+
+
+def test_build_id_changes_when_code_or_data_changes(tmp_path, monkeypatch):
+    # Streamlit keeps cache_resource across redeploys in the same process, keyed on the
+    # decorated function's source. Keying on a build id forces a rebuild when anything changes.
+    src = tmp_path / "pkg"
+    src.mkdir()
+    (src / "a.py").write_text("x = 1\n")
+    data = tmp_path / "data.jsonl"
+    data.write_text("{}\n")
+    first = startup.build_id([src, data])
+    assert first == startup.build_id([src, data])
+    (src / "a.py").write_text("x = 2\n")
+    second = startup.build_id([src, data])
+    assert second != first
+    data.write_text("{}\n{}\n")
+    assert startup.build_id([src, data]) != second
+
+
+def test_build_id_default_covers_package_and_inputs():
+    covered = [str(p) for p in startup.BUILD_INPUTS]
+    assert any(p.endswith("perimeter_watch") for p in covered)
+    assert any("extraction_cache" in p for p in covered)
+    assert any(p.endswith("input") for p in covered)
