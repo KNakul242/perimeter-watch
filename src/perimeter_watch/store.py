@@ -132,6 +132,8 @@ CREATE TABLE IF NOT EXISTS alert_evidence (
     CHECK ((observation_id IS NOT NULL) + (telemetry_id IS NOT NULL)
            + (event_id IS NOT NULL) = 1)       -- exactly one target (D62)
 );
+CREATE INDEX IF NOT EXISTS alert_evidence_alert ON alert_evidence(alert_id);
+CREATE INDEX IF NOT EXISTS observations_entity ON observations(entity_id);
 """
 
 # Children before parents, so drops never violate a foreign key.

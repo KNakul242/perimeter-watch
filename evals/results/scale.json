@@ -1,0 +1,54 @@
+[
+ {
+  "days": 1,
+  "frames": 131,
+  "readings": 841,
+  "observations": 26,
+  "entities": 18,
+  "alerts": 10,
+  "engine_s": 0.003,
+  "items_per_s": 303406,
+  "step_ms_p95": 0.0074,
+  "step_ms_max": 0.21,
+  "db_mb": 0.18
+ },
+ {
+  "days": 30,
+  "frames": 3930,
+  "readings": 25230,
+  "observations": 780,
+  "entities": 337,
+  "alerts": 327,
+  "engine_s": 0.088,
+  "items_per_s": 330042,
+  "step_ms_p95": 0.0072,
+  "step_ms_max": 0.275,
+  "db_mb": 3.63
+ },
+ {
+  "days": 100,
+  "frames": 13100,
+  "readings": 84100,
+  "observations": 2600,
+  "entities": 1107,
+  "alerts": 1097,
+  "engine_s": 0.306,
+  "items_per_s": 317960,
+  "step_ms_p95": 0.0073,
+  "step_ms_max": 0.298,
+  "db_mb": 12.06
+ },
+ {
+  "days": 365,
+  "frames": 47815,
+  "readings": 306965,
+  "observations": 9490,
+  "entities": 4022,
+  "alerts": 4012,
+  "engine_s": 1.155,
+  "items_per_s": 307300,
+  "step_ms_p95": 0.0074,
+  "step_ms_max": 3.372,
+  "db_mb": 44.06
+ }
+]

@@ -59,6 +59,10 @@ class Engine:
     def __init__(self, conn: sqlite3.Connection, allowlist: list[dict] | None = None):
         self.conn = conn
         self.entities: dict[int, Entity] = {}
+        # Entities that can still match, per type. An entity whose last sighting is older than
+        # its type's identity window can never match again, so it leaves the scan set; this
+        # bounds identity cost by the window instead of by history (D39).
+        self.active: dict[str, dict[int, Entity]] = {}
         self.open: dict[tuple[int, str], Presence] = {}  # (entity_id, zone) -> presence
         # (entity_id, zone) -> ts of last sighting of a presence closed by confirmed absence
         self.closed: dict[tuple[int, str], datetime] = {}
@@ -75,7 +79,15 @@ class Engine:
             (otype, json.dumps(attrs, sort_keys=True), frame_id, frame_id),
         ).lastrowid
         self.entities[eid] = Entity(eid, otype, attrs, ts)
+        self.active.setdefault(otype, {})[eid] = self.entities[eid]
         return self.entities[eid]
+
+    def _prune(self, ts: datetime) -> None:
+        for otype, ents in self.active.items():
+            window = config.IDENTITY_WINDOW_MIN.get(otype, config.DEFAULT_IDENTITY_WINDOW_MIN)
+            for eid in [e for e, ent in ents.items()
+                        if (ts - ent.last_ts).total_seconds() > window * 60]:  # fmt: skip
+                del ents[eid]
 
     def identify(self, frame_id: int, ts: datetime) -> list[tuple[int, int]]:
         """Assign each observation in the frame; returns (observation_id, entity_id) pairs."""
@@ -84,13 +96,14 @@ class Engine:
             "WHERE frame_id = ? ORDER BY observation_id",
             (frame_id,),
         ).fetchall()
+        self._prune(ts)
         in_frame: set[int] = set()  # an entity appears at most once per frame
         seen = []
         for oid, otype, attributes in rows:
             attrs = _identity_attrs(otype, json.loads(attributes))
             cands = [
                 e.entity_id
-                for e in self.entities.values()
+                for e in self.active.get(otype, {}).values()
                 if e.entity_id not in in_frame and _compatible(e, otype, attrs, ts)
             ]
             if len(cands) > 1:

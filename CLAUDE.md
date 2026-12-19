@@ -40,7 +40,8 @@ Update this section at each merge into `develop`: phase, branch, what works, wha
 - Phase 4 merged: rules in `rules.py`, run by the engine per frame and per telemetry reading. Alert text = templates; the agent explains alerts on demand.
 - Phase 5 merged: `agent.py` + `tools.py` (4 tools), Groq `qwen/qwen3.8-27b`, key in `.env`; answers to suggested questions cached in `artifacts/qa_cache.json`. Query eval: `set -a; . ./.env; set +a; python -m evals.query_eval` (uses ~45 of 100 daily Groq requests).
 - Phase 6 merged: dashboard in `streamlit_app.py` (Alerts with evidence chain, Ask, Frames, Log, About); rate limits in `ratelimit.py`.
-- Next: phase 7 (`feature/experiments`), then phase 8 (`feature/deploy`, keep-alive workflow).
+- Phase 7 merged: `evals/experiments.py`, `evals/scale_bench.py`, live path `live.py` (`python -m perimeter_watch.live`).
+- Next: phase 8 (`feature/deploy`, keep-alive workflow).
 
 ## Hard rules that are easy to break by accident
 
