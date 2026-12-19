@@ -3,6 +3,16 @@
 import sqlite3
 
 
+def clock(ts: str) -> str:
+    """HH:MM, or HH:MM:SS when the seconds aren't zero (a real clip is seconds apart, I-027)."""
+    return ts[11:16] if ts[17:19] in ("", "00") else ts[11:19]
+
+
+def stamp(ts: str) -> str:
+    """MM-DD plus clock()."""
+    return f"{ts[5:10]} {clock(ts)}"
+
+
 def frames_between(conn: sqlite3.Connection, start_ts: str, end_ts: str) -> list[sqlite3.Row]:
     """Frames with their telemetry context, start and end inclusive, in time order."""
     if end_ts < start_ts:
@@ -65,7 +75,7 @@ def log_lines(conn: sqlite3.Connection) -> list[dict]:
         desc = describe(r["object_type"], json.loads(r["attributes"]))
         zone = r["zone"].replace("_", " ")
         out.append({"frame_id": r["frame_id"], "ts": r["ts"],
-                    "text": f"{desc} spotted at {zone}, {r['ts'][11:16]}"})  # fmt: skip
+                    "text": f"{desc} spotted at {zone}, {clock(r['ts'])}"})  # fmt: skip
     return out
 
 
@@ -124,11 +134,11 @@ def alert_summary(conn: sqlite3.Connection) -> tuple[str, list[str]]:
         zone = (a["zone"] or "").replace("_", " ")
         where = f" at {zone}" if zone and zone not in name else ""
         cite = f" [frame {a['opened_frame_id']}]" if a["opened_frame_id"] else " (telemetry)"
-        clause = f"{name}{where} {a['opened_ts'][11:16]}{cite}, {a['opened_severity']}"
+        clause = f"{name}{where} {clock(a['opened_ts'])}{cite}, {a['opened_severity']}"
         if a["escalated_ts"]:
             esc = f" [frame {a['escalated_frame_id']}]" if a["escalated_frame_id"] else ""
-            clause += f", escalated to {a['severity']} {a['escalated_ts'][11:16]}{esc}"
+            clause += f", escalated to {a['severity']} {clock(a['escalated_ts'])}{esc}"
         clauses.append(clause)
-    head = f"Patrol {lo[11:16]}–{hi[11:16]}: {len(clauses)} alert(s)"
+    head = f"Patrol {clock(lo)}–{clock(hi)}: {len(clauses)} alert(s)"
     text = head + (": " + "; ".join(clauses) + "." if clauses else ".")
     return text, clauses
