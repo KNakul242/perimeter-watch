@@ -5,15 +5,39 @@ The database is rebuilt once per server process with no LLM call and is read-onl
 from the committed cache, so the app never shows a dead screen (D23).
 """
 
+import hashlib
 import logging
+import sys
 import time
 import uuid
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from perimeter_watch import agent, patrol, queries, rules, scores, startup, store, tools
-from perimeter_watch.ratelimit import RateLimiter
+
+def _drop_stale_package() -> None:
+    """Streamlit Cloud may run a newly deployed script in the old Python process, where
+    perimeter_watch modules from an earlier deploy are still loaded; new code would then call
+    names the old modules don't have (I-023, same family as I-014). If the package source
+    changed since it was loaded, drop it from sys.modules so the imports below load it fresh."""
+    h = hashlib.sha256()
+    for f in sorted((Path(__file__).resolve().parent / "src" / "perimeter_watch").rglob("*.py")):
+        h.update(f.read_bytes())
+    fingerprint = h.hexdigest()
+    loaded = sys.modules.get("perimeter_watch")
+    if loaded is not None and getattr(loaded, "_code_fingerprint", None) != fingerprint:
+        for name in [m for m in sys.modules if m.split(".")[0] == "perimeter_watch"]:
+            del sys.modules[name]
+    import perimeter_watch
+
+    perimeter_watch._code_fingerprint = fingerprint
+
+
+_drop_stale_package()
+
+from perimeter_watch import agent, patrol, queries, rules, scores, startup, store, tools  # noqa: E402 (after the stale-module check)
+from perimeter_watch.ratelimit import RateLimiter  # noqa: E402 (after the stale-module check)
 
 log = logging.getLogger(__name__)
 st.set_page_config(page_title="Perimeter Watch", page_icon="🛰️", layout="wide")
@@ -290,6 +314,9 @@ TIMING_NOTE = "cached extraction; live extraction p50 1.9 s / p95 6.8 s on a lap
 
 
 def _patrol() -> patrol.PatrolSession:
+    if st.session_state.get("patrol_build") != BUILD:  # a session from older code: start over
+        st.session_state.pop("patrol", None)
+        st.session_state["patrol_build"] = BUILD
     if "patrol" not in st.session_state:
         st.session_state["patrol"] = patrol.PatrolSession()
         st.session_state["patrol_playing"] = False
