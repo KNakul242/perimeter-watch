@@ -26,6 +26,19 @@ class Thresholds:
 
 THRESHOLDS = Thresholds()
 
+# Identity matching window per entity type (D5). Vehicles have strong attributes and the daily
+# count needs a day; clothing is weak evidence over long gaps, so people get a short window.
+IDENTITY_WINDOW_MIN: dict[str, int] = {"vehicle": 24 * 60, "person": 120}
+DEFAULT_IDENTITY_WINDOW_MIN = 60
+# Attributes that identify an entity of each type. Every key the entity has must be present
+# and equal in a new sighting, so a make-less lookalike never merges (D31, D34).
+IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
+    "vehicle": ("color", "make", "model"),
+    "person": ("top", "color"),
+    "hazard": ("kind",),
+    "sign": ("text",),
+}
+
 ALLOWLIST_ATTRIBUTES = ("color", "make", "model")
 
 

@@ -12,6 +12,8 @@ from perimeter_watch.normalize import normalize
         ("top", "red hooded top", "red top"),
         ("top", "red sweatshirt", "red top"),
         ("top", "black top", "black top"),
+        ("top", "black tops", "black top"),
+        ("top", "grey hoodies", "grey top"),
         ("top", "blue apron", "blue top"),
         ("color", "Gray", "grey"),
         ("make", "Ford", "ford"),

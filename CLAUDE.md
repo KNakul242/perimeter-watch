@@ -35,8 +35,9 @@ Kept by you, written at the point of use, not afterwards from memory (DEVELOPMEN
 
 Update this section at each merge into `develop`: phase, branch, what works, what blocks. Keep it to a few lines; details belong in the logs.
 
-- Phase 0A done: skeleton, tests, bare app live at https://perimeter-watch.streamlit.app/ from `main`. LLM provider not yet confirmed (proposal in the experiment log); no API key on the host.
-- Phase 1 (`feature/storage-ingest`) in progress. Schema follows D4 as amended by D62.
+- App live at https://perimeter-watch.streamlit.app/ from `main`. Groq key in local `.env` and host secrets.
+- Phases 1–3 merged. Schema: D4 as amended by D62 and D64. Extraction: local `qwen3.5:9b`, prompt v3, cache committed in `artifacts/` (D63). Temporal engine in `timeline.py` (identity + coverage); rules plug into it.
+- Next: phase 4 (`feature/rules`). Alert text from deterministic templates; LLM wording deferred.
 
 ## Hard rules that are easy to break by accident
 

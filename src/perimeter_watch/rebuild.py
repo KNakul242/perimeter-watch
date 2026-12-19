@@ -4,7 +4,7 @@ No LLM call: a frame missing from the cache has no extraction row and no observa
 D59). Citations are checked here, at the boundary (D3, D8): an object whose span isn't verbatim
 in the caption is dropped; an attribute whose span isn't verbatim, or whose raw value isn't
 inside its span, is dropped. The cache keeps the raw output, so the faithfulness eval still
-sees what the model claimed. Phases 3 and 4 extend this with identity, events and alerts.
+sees what the model claimed. Then the temporal engine derives entities, events and alerts.
 """
 
 import json
@@ -12,7 +12,7 @@ import logging
 import sqlite3
 from pathlib import Path
 
-from perimeter_watch import extraction_cache, store
+from perimeter_watch import extraction_cache, store, timeline
 from perimeter_watch.normalize import normalize
 
 log = logging.getLogger(__name__)
@@ -44,18 +44,12 @@ def _load_frame(conn, frame_id, caption, rec, model, prompt_version, counts) -> 
             rec.get("latency_s"),
         ),
     )
-    seen = set()
     for obs in out["observations"]:
         if obs["span"] not in caption:
             counts["dropped_objects"] += 1
             continue
         attrs, dropped = _clean_attributes(obs["attributes"], caption)
         counts["dropped_attributes"] += dropped
-        ident = (obs["object_type"], obs["span"])
-        if ident in seen:
-            counts["duplicate_objects"] += 1
-            continue
-        seen.add(ident)
         conn.execute(
             "INSERT INTO observations (frame_id, object_type, span, confidence, attributes) "
             "VALUES (?, ?, ?, ?, ?)",
@@ -72,8 +66,8 @@ def rebuild(
     store.init_schema(conn)
     cache = extraction_cache.load(cache_path)
     counts = dict.fromkeys(
-        ("frames", "observations", "cache_misses", "dropped_objects", "dropped_attributes",
-         "duplicate_objects"), 0,
+        ("frames", "observations", "cache_misses", "dropped_objects", "dropped_attributes"),
+        0,
     )  # fmt: skip
     for frame_id, caption in conn.execute("SELECT frame_id, caption FROM frames ORDER BY ts"):
         counts["frames"] += 1
@@ -83,5 +77,7 @@ def rebuild(
             continue
         _load_frame(conn, frame_id, caption, rec, model, prompt_version, counts)
     conn.commit()
+    engine = timeline.process(conn)
+    counts["entities"] = len(engine.entities)
     log.info("rebuild: %s", counts)
     return counts
