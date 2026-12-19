@@ -89,9 +89,9 @@ class FrameCtx:
 
 
 class Rules:
-    def __init__(self, conn: sqlite3.Connection, allowlist: list[dict]):
+    def __init__(self, conn: sqlite3.Connection, allowlist: list[dict], thresholds=None):
         self.conn = conn
-        self.t = config.THRESHOLDS
+        self.t = thresholds or config.THRESHOLDS  # passed in for replays; never mutated
         self.allow = [
             {k: normalize(k, v[k]) for k in ("color", "make", "model")} for v in allowlist
         ]

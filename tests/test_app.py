@@ -145,3 +145,9 @@ def test_new_code_replaces_stale_modules_in_a_long_lived_process(monkeypatch):
     second = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
     assert not second.exception
     assert hasattr(sys.modules["perimeter_watch.rules"], "ALERT_NAMES")
+
+
+def test_replay_panel_shows_a_diff(app):
+    app.slider(key="replay-passes").set_value(3).run(timeout=60)
+    assert not app.exception
+    assert any("1 changed" in c.value for c in app.caption)
