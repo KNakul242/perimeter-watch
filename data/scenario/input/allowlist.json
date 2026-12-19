@@ -1,0 +1,14 @@
+{
+  "vehicles": [
+    {
+      "color": "grey",
+      "make": "Honda",
+      "model": "Civic"
+    },
+    {
+      "color": "blue",
+      "make": "Ford",
+      "model": "F150"
+    }
+  ]
+}
