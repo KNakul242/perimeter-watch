@@ -5,6 +5,7 @@ The database is rebuilt once per server process with no LLM call and is read-onl
 from the committed cache, so the app never shows a dead screen (D23).
 """
 
+import dataclasses
 import hashlib
 import logging
 import sys
@@ -36,7 +37,18 @@ def _drop_stale_package() -> None:
 
 _drop_stale_package()
 
-from perimeter_watch import agent, patrol, queries, rules, scores, startup, store, tools  # noqa: E402 (after the stale-module check)
+from perimeter_watch import (  # noqa: E402 (after the stale-module check)
+    agent,
+    config,
+    patrol,
+    queries,
+    replay,
+    rules,
+    scores,
+    startup,
+    store,
+    tools,
+)
 from perimeter_watch.ratelimit import RateLimiter  # noqa: E402 (after the stale-module check)
 
 log = logging.getLogger(__name__)
@@ -126,7 +138,10 @@ def show_answer(res: agent.Result) -> None:
 
 
 def highlight(caption: str, span: str) -> str:
-    return caption.replace(span, f"**{span}**", 1) if span and span in caption else caption
+    """The cited span marked inside the full caption, so a reader sees it in context."""
+    return (
+        caption.replace(span, f":orange-background[**{span}**]", 1) if span in caption else caption
+    )
 
 
 def zone_label(zone: str | None) -> str:
@@ -135,7 +150,8 @@ def zone_label(zone: str | None) -> str:
 
 def evidence(alert_id: int) -> None:
     """Why it fired (D2a). Consecutive telemetry readings collapse to first, last and count."""
-    tag = {"observed": "👁 observed", "derived": "⚙ derived", "inferred": "✨ inferred"}
+    tag = {"observed": ":blue-background[👁 observed]", "derived": ":violet-background[⚙ derived]",
+           "inferred": ":orange-background[✨ inferred]"}  # fmt: skip
     items = queries.evidence_chain(_conn(BUILD), alert_id)
     i = 0
     while i < len(items):
@@ -171,7 +187,44 @@ def evidence(alert_id: int) -> None:
         i += 1
 
 
+@st.cache_data(show_spinner=False)
+def _replay_diff(loiter_passes: int, battery_pct: int, build: str) -> dict:
+    t = dataclasses.replace(config.THRESHOLDS, loiter_min_passes=loiter_passes,
+                            battery_low_pct=battery_pct)  # fmt: skip
+    shipped = replay.run(config.THRESHOLDS)
+    return replay.diff(shipped, replay.run(t))
+
+
+def replay_panel() -> None:
+    """E2: change a threshold, rerun the rules from the extraction cache (no model call)."""
+    with st.expander("Replay: change a threshold and rerun the rules (no model call)"):
+        t = config.THRESHOLDS
+        a, b = st.columns(2)
+        passes = a.slider("Loitering: minimum patrol passes", 2, 5, t.loiter_min_passes,
+                          key="replay-passes")  # fmt: skip
+        battery = b.slider("Drone safety: low-battery threshold (%)", 10, 40, t.battery_low_pct,
+                           key="replay-battery")  # fmt: skip
+        d = _replay_diff(passes, battery, BUILD)
+        if not any(d.values()):
+            st.caption("Same alerts as the shipped configuration.")
+            return
+        st.caption(f"Against the shipped config: {len(d['added'])} added, "
+                   f"{len(d['removed'])} removed, {len(d['changed'])} changed.")  # fmt: skip
+        for x in d["added"]:
+            st.markdown(f"➕ **{RULE_NAMES.get(x['rule'], x['rule'])}** {x['opened_ts'][5:16]}: "
+                        f"{x['message']}")  # fmt: skip
+        for x in d["removed"]:
+            st.markdown(f"➖ **{RULE_NAMES.get(x['rule'], x['rule'])}** {x['opened_ts'][5:16]}: "
+                        f"{x['message']}")  # fmt: skip
+        for c in d["changed"]:
+            fields = [k for k in c["before"] if c["before"][k] != c["after"][k] and k != "message"]
+            what = ", ".join(f"{k.replace('_', ' ')} {str(c['before'][k])[5:16] or '—'} → "
+                             f"{str(c['after'][k])[5:16] or '—'}" for k in fields)  # fmt: skip
+            st.markdown(f"✏️ **{RULE_NAMES.get(c['rule'], c['rule'])}**: {what or 'wording'}")
+
+
 def alerts_tab(conn) -> None:
+    replay_panel()
     rank = {"critical": 0, "warning": 1, "review": 2, "info": 3}
     rows = sorted(conn.execute("SELECT * FROM alerts ORDER BY opened_ts, alert_id").fetchall(),
                   key=lambda r: rank[r["severity"]])  # critical first, then by time  # fmt: skip

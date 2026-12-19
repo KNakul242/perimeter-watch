@@ -56,7 +56,8 @@ def _compatible(entity: Entity, otype: str, attrs: dict, ts: datetime) -> bool:
 
 
 class Engine:
-    def __init__(self, conn: sqlite3.Connection, allowlist: list[dict] | None = None):
+    def __init__(self, conn: sqlite3.Connection, allowlist: list[dict] | None = None,
+                 thresholds=None):  # fmt: skip
         self.conn = conn
         self.entities: dict[int, Entity] = {}
         # Entities that can still match, per type. An entity whose last sighting is older than
@@ -66,7 +67,9 @@ class Engine:
         self.open: dict[tuple[int, str], Presence] = {}  # (entity_id, zone) -> presence
         # (entity_id, zone) -> ts of last sighting of a presence closed by confirmed absence
         self.closed: dict[tuple[int, str], tuple[datetime, int]] = {}  # (last seen, event id)
-        self.rules = rules.Rules(conn, config.load_allowlist() if allowlist is None else allowlist)
+        self.rules = rules.Rules(
+            conn, config.load_allowlist() if allowlist is None else allowlist, thresholds
+        )
         self.pass_id = 0
         self.last_zone: object = object()  # sentinel: first frame starts pass 1
         self.step_ms: list[float] = []
@@ -251,9 +254,10 @@ def frames_in_order(conn: sqlite3.Connection):
     ).fetchall()
 
 
-def process(conn: sqlite3.Connection, allowlist: list[dict] | None = None) -> Engine:
+def process(conn: sqlite3.Connection, allowlist: list[dict] | None = None,
+            thresholds=None) -> Engine:  # fmt: skip
     """Frames and telemetry readings in time order; a reading comes first on a tie (D48)."""
-    engine = Engine(conn, allowlist)
+    engine = Engine(conn, allowlist, thresholds)
     frames = [(f["ts"], 1, f) for f in frames_in_order(conn)]
     readings = [(r["ts"], 0, r) for r in conn.execute("SELECT * FROM telemetry ORDER BY ts")]
     for _, kind, row in sorted(frames + readings, key=lambda x: (x[0], x[1])):

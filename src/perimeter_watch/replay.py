@@ -1,0 +1,41 @@
+"""Replay the rules with other thresholds (E2): rebuild from the stored frames and the
+extraction cache, no LLM call, and diff the alerts against the shipped config (D4, D21).
+Thresholds are passed in, never written to global config, so concurrent viewers can't
+affect each other."""
+
+from perimeter_watch import config, ingest, paths, rebuild, store
+
+FIELDS = ("severity", "opened_severity", "opened_ts", "escalated_ts", "closed_ts", "message")
+
+
+def run(thresholds) -> list[dict]:
+    conn = store.connect(":memory:")
+    store.init_schema(conn)
+    ingest.ingest(conn, paths.FRAMES, paths.TELEMETRY)
+    rebuild.rebuild_with_engine(
+        conn,
+        paths.EXTRACTION_CACHE,
+        config.EXTRACTION_MODEL,
+        config.PROMPT_VERSION,
+        config.load_allowlist(),
+        thresholds,
+    )
+    rows = [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY alert_id")]
+    conn.close()
+    return rows
+
+
+def diff(shipped: list[dict], replayed: list[dict]) -> dict[str, list[dict]]:
+    """Episodes keyed by rule + episode key: added, removed, or changed in any field."""
+    a = {(x["rule"], x["episode_key"]): x for x in shipped}
+    b = {(x["rule"], x["episode_key"]): x for x in replayed}
+    pick = lambda x: {k: x[k] for k in FIELDS}  # noqa: E731
+    return {
+        "added": [b[k] for k in b if k not in a],
+        "removed": [a[k] for k in a if k not in b],
+        "changed": [
+            {"rule": k[0], "before": pick(a[k]), "after": pick(b[k])}
+            for k in a
+            if k in b and pick(a[k]) != pick(b[k])
+        ],  # fmt: skip
+    }
