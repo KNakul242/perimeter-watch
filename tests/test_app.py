@@ -19,7 +19,7 @@ def app(monkeypatch):
 def test_renders_without_exception(app):
     assert not app.exception
     assert app.title[0].value == "Perimeter Watch"
-    assert [t.label for t in app.tabs] == ["Alerts", "Ask", "Frames", "Log", "About"]
+    assert [t.label for t in app.tabs] == ["Alerts", "Live patrol", "Ask", "Frames", "Log", "About"]
 
 
 def test_every_alert_has_a_card_with_recommendation(app):
@@ -51,6 +51,40 @@ def test_frames_tab_filters_only_narrow(app):
         return int(cap.split()[0])
 
     everything = count()
-    app.selectbox[0].set_value("main_gate").run(timeout=60)  # the zone filter
+    app.selectbox(key="frames-zone").set_value("main_gate").run(timeout=60)
     gate = count()
     assert not app.exception and 0 < gate <= everything
+
+
+def test_live_patrol_step_and_jump(app):
+    app.button(key="patrol-step").click().run(timeout=60)
+    assert not app.exception
+    assert any("Frame 1 " in m.value for m in app.markdown)
+    app.selectbox(key="patrol-preset").set_value(
+        "12:20 · unknown van").run(timeout=60)  # fmt: skip
+    app.button(key="patrol-go").click().run(timeout=60)
+    app.button(key="patrol-step").click().run(timeout=60)
+    assert not app.exception
+    assert any("Frame 15 " in m.value for m in app.markdown)
+    assert any("WARNING" in m.value for m in app.markdown)
+
+
+def test_live_patrol_fog_frame_label(app):
+    app.selectbox(key="patrol-preset").set_value(
+        "23:55 · midnight: night person, loitering, fog, escalation").run(timeout=60)  # fmt: skip
+    app.button(key="patrol-go").click().run(timeout=60)
+    for _ in range(8):  # 118, 119, ..., 125
+        app.button(key="patrol-step").click().run(timeout=60)
+    assert not app.exception
+    assert any("fog: zone not confirmed" in w.value for w in app.warning)
+
+
+def test_live_patrol_play_advances_and_pause_stops(app):
+    app.button(key="patrol-play").click().run(timeout=60)
+    assert not app.exception
+    seen = app.session_state["patrol"].frames_seen
+    assert seen >= 1  # the fragment advanced on this run
+    app.button(key="patrol-play").click().run(timeout=60)  # pause
+    paused = app.session_state["patrol"].frames_seen
+    app.run(timeout=60)
+    assert app.session_state["patrol"].frames_seen == paused
