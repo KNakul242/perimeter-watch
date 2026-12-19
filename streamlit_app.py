@@ -271,7 +271,11 @@ def frames_tab(conn) -> None:
         st.warning("Use HH:MM for times, e.g. 23:55 (the patrol runs past midnight).")
         log.info("bad time window %r–%r: %s", start, end, e)
         return
-    applied = [f"{start} to {end}", f"zone {zone}", f"object '{term}'" if term.strip() else ""]
+    applied = [
+        f"{start} to {end}",
+        f"zone {zone if zone == 'any' else zone_label(zone)}",
+        f"object '{term}'" if term.strip() else "",
+    ]
     st.caption(f"{len(out['frames'])} frames with activity · " + " · ".join(filter(None, applied)))
     _frames_table(out["frames"], conn)
 
