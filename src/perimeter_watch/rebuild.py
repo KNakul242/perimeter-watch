@@ -1,7 +1,10 @@
 """Rebuild every derived table from the source tables plus the extraction cache.
 
-No LLM call: a frame missing from the cache simply has no observations (D4, D59).
-Phases 3 and 4 extend this with identity, events and alerts.
+No LLM call: a frame missing from the cache has no extraction row and no observations (D4,
+D59). Citations are checked here, at the boundary (D3, D8): an object whose span isn't verbatim
+in the caption is dropped; an attribute whose span isn't verbatim, or whose raw value isn't
+inside its span, is dropped. The cache keeps the raw output, so the faithfulness eval still
+sees what the model claimed. Then the temporal engine derives entities, events and alerts.
 """
 
 import json
@@ -9,9 +12,51 @@ import logging
 import sqlite3
 from pathlib import Path
 
-from perimeter_watch import extraction_cache, store
+from perimeter_watch import extraction_cache, store, timeline
+from perimeter_watch.normalize import normalize
 
 log = logging.getLogger(__name__)
+
+
+def _clean_attributes(attrs: list[dict], caption: str) -> tuple[dict, int]:
+    kept, dropped = {}, 0
+    for a in attrs:
+        span, raw = a["span"], a["value"]
+        if not span or span not in caption or raw.lower() not in span.lower() or a["key"] in kept:
+            dropped += 1
+            continue
+        kept[a["key"]] = {"span": span, "raw": raw, "value": normalize(a["key"], raw)}
+    return kept, dropped
+
+
+def _load_frame(conn, frame_id, caption, rec, model, prompt_version, counts) -> None:
+    out = rec["output"]
+    conn.execute(
+        "INSERT INTO frame_extractions (frame_id, visibility, visibility_span, model, "
+        "prompt_version, cache_key, latency_s) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            frame_id,
+            out["visibility"]["value"],
+            out["visibility"]["span"],
+            model,
+            prompt_version,
+            rec["key"],
+            rec.get("latency_s"),
+        ),
+    )
+    for obs in out["observations"]:
+        if obs["span"] not in caption:
+            counts["dropped_objects"] += 1
+            continue
+        attrs, dropped = _clean_attributes(obs["attributes"], caption)
+        counts["dropped_attributes"] += dropped
+        conn.execute(
+            "INSERT INTO observations (frame_id, object_type, span, confidence, attributes) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (frame_id, obs["object_type"], obs["span"], obs["confidence"],
+             json.dumps(attrs, sort_keys=True)),
+        )  # fmt: skip
+        counts["observations"] += 1
 
 
 def rebuild(
@@ -20,26 +65,22 @@ def rebuild(
     store.drop_derived(conn)
     store.init_schema(conn)
     cache = extraction_cache.load(cache_path)
-    counts = {"frames": 0, "observations": 0, "cache_misses": 0}
+    counts = dict.fromkeys(
+        ("frames", "observations", "cache_misses", "dropped_objects", "dropped_attributes"),
+        0,
+    )  # fmt: skip
     for frame_id, caption in conn.execute("SELECT frame_id, caption FROM frames ORDER BY ts"):
         counts["frames"] += 1
-        output = cache.get(extraction_cache.cache_key(frame_id, caption, model, prompt_version))
-        if output is None:
+        rec = cache.get(extraction_cache.cache_key(frame_id, caption, model, prompt_version))
+        if rec is None:
             counts["cache_misses"] += 1
             continue
-        for obs in output.get("observations", []):
-            conn.execute(
-                "INSERT INTO observations (frame_id, object_type, span, confidence, attributes) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (
-                    frame_id,
-                    obs["object_type"],
-                    obs["span"],
-                    obs["confidence"],
-                    json.dumps(obs.get("attributes", {}), sort_keys=True),
-                ),
-            )
-            counts["observations"] += 1
+        _load_frame(conn, frame_id, caption, rec, model, prompt_version, counts)
     conn.commit()
+    engine = timeline.process(conn)
+    counts["entities"] = len(engine.entities)
+    steps = sorted(engine.step_ms)
+    counts["rule_step_ms_p50"] = round(steps[len(steps) // 2], 3) if steps else 0
+    counts["rule_step_ms_p95"] = round(steps[int(0.95 * (len(steps) - 1))], 3) if steps else 0
     log.info("rebuild: %s", counts)
     return counts

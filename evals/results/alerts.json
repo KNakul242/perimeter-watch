@@ -1,0 +1,46 @@
+{
+ "expected": 10,
+ "raised": 10,
+ "recall": 1.0,
+ "precision": 1.0,
+ "life_safety_recall": "3/3",
+ "false_alerts": 0,
+ "scenario_days": 0.58,
+ "false_alerts_per_day": 0.0,
+ "severity_correct_on_tp": "10/10",
+ "escalations": [
+  {
+   "rule": "loitering",
+   "frame_id": 130,
+   "gt_ids": [
+    "p_loiter"
+   ],
+   "severity": "critical",
+   "found": true
+  }
+ ],
+ "missed": [],
+ "false_positives": [],
+ "rule_step_ms_p95": 0.007,
+ "rule_step_ms_max_allowed": 100,
+ "rebuild": {
+  "frames": 131,
+  "observations": 26,
+  "cache_misses": 0,
+  "dropped_objects": 0,
+  "dropped_attributes": 1,
+  "entities": 18,
+  "rule_step_ms_p50": 0.0,
+  "rule_step_ms_p95": 0.007
+ },
+ "thresholds": {
+  "recall_min": 0.9,
+  "precision_min": 0.75,
+  "false_alerts_per_day_max": 3,
+  "life_safety_rules": [
+   "s1_smoke_fire",
+   "s2_drone_safety"
+  ],
+  "life_safety_recall_min": 1.0
+ }
+}

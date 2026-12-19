@@ -35,8 +35,12 @@ Kept by you, written at the point of use, not afterwards from memory (DEVELOPMEN
 
 Update this section at each merge into `develop`: phase, branch, what works, what blocks. Keep it to a few lines; details belong in the logs.
 
-- Phase 0A done: skeleton, tests, bare app live at https://perimeter-watch.streamlit.app/ from `main`. LLM provider not yet confirmed (proposal in the experiment log); no API key on the host.
-- Phase 1 (`feature/storage-ingest`) in progress. Schema follows D4 as amended by D62.
+- App live at https://perimeter-watch.streamlit.app/ from `main`. Groq key in local `.env` and host secrets.
+- Phases 1–3 merged. Schema: D4 as amended by D62 and D64. Extraction: local `qwen3.5:9b`, prompt v3, cache committed in `artifacts/` (D63). Temporal engine in `timeline.py` (identity + coverage); rules plug into it.
+- Phase 4 merged: rules in `rules.py`, run by the engine per frame and per telemetry reading. Alert text = templates; the agent explains alerts on demand.
+- Phase 5 merged: `agent.py` + `tools.py` (4 tools), Groq `qwen/qwen3.8-27b`, key in `.env`; answers to suggested questions cached in `artifacts/qa_cache.json`. Query eval: `set -a; . ./.env; set +a; python -m evals.query_eval` (uses ~45 of 100 daily Groq requests).
+- Phase 6 merged: dashboard in `streamlit_app.py` (Alerts with evidence chain, Ask, Frames, Log, About); rate limits in `ratelimit.py`.
+- Next: phase 7 (`feature/experiments`), then phase 8 (`feature/deploy`, keep-alive workflow).
 
 ## Hard rules that are easy to break by accident
 

@@ -11,3 +11,99 @@ def frames_between(conn: sqlite3.Connection, start_ts: str, end_ts: str) -> list
         "SELECT * FROM frame_context WHERE ts BETWEEN ? AND ? ORDER BY ts, frame_id",
         (start_ts, end_ts),
     ).fetchall()
+
+
+# Everyday words -> what the extractor records. General vocabulary, not scenario wording.
+OBJECT_TERMS: dict[str, set[str]] = {
+    "truck": {"truck", "pickup"},
+    "pickup": {"truck", "pickup"},
+    "car": {"car", "sedan", "hatchback", "coupe"},
+    "van": {"van"},
+}
+
+
+def frames_by_object(conn: sqlite3.Connection, term: str) -> list[sqlite3.Row]:
+    """Frames whose observations match an object type, or a word in a span or attribute."""
+    import json
+
+    term = term.lower().strip()
+    words = OBJECT_TERMS.get(term, {term})
+    hits = []
+    for r in conn.execute(
+        "SELECT o.frame_id, o.object_type, o.span, o.attributes FROM observations o "
+        "JOIN frames f USING (frame_id) ORDER BY f.ts, o.frame_id"
+    ):
+        text = " ".join(
+            [r["span"]] + [a["value"] for a in json.loads(r["attributes"]).values()]
+        ).lower()
+        if r["object_type"] == term or any(w in text.split() for w in words):
+            if not hits or hits[-1] != r["frame_id"]:
+                hits.append(r["frame_id"])
+    if not hits:
+        return []
+    marks = ",".join("?" * len(hits))
+    return conn.execute(
+        f"SELECT * FROM frame_context WHERE frame_id IN ({marks}) ORDER BY ts, frame_id", hits
+    ).fetchall()
+
+
+def log_lines(conn: sqlite3.Connection) -> list[dict]:
+    """The brief's log form (D14): one line each time an entity arrives in a zone,
+    e.g. "Blue Ford F150 spotted at garage, 12:00"."""
+    import json
+
+    from perimeter_watch.rules import describe
+
+    out = []
+    for r in conn.execute(
+        "SELECT e.event_id, e.zone, f.frame_id, f.ts, o.object_type, o.attributes "
+        "FROM events e JOIN frames f ON f.frame_id = e.start_frame_id "
+        "JOIN event_observations eo ON eo.event_id = e.event_id "
+        "JOIN observations o ON o.observation_id = eo.observation_id AND o.frame_id = f.frame_id "
+        "WHERE e.event_type = 'presence' GROUP BY e.event_id ORDER BY f.ts, e.event_id"
+    ):
+        desc = describe(r["object_type"], json.loads(r["attributes"]))
+        zone = r["zone"].replace("_", " ")
+        out.append({"frame_id": r["frame_id"], "ts": r["ts"],
+                    "text": f"{desc} spotted at {zone}, {r['ts'][11:16]}"})  # fmt: skip
+    return out
+
+
+def evidence_chain(conn: sqlite3.Connection, alert_id: int) -> list[dict]:
+    """Why an alert fired (D2a): each evidence item resolved to its frame or reading."""
+    import json
+
+    out = []
+    for ev in conn.execute(
+        "SELECT * FROM alert_evidence WHERE alert_id = ? ORDER BY evidence_id", (alert_id,)
+    ):
+        item = {"kind": ev["kind"], "frame_id": None, "telemetry": None}
+        if ev["observation_id"] is not None:
+            o = conn.execute(
+                "SELECT o.*, c.ts, c.zone, c.caption FROM observations o "
+                "JOIN frame_context c USING (frame_id) WHERE observation_id = ?",
+                (ev["observation_id"],),
+            ).fetchone()
+            item |= {"source": "observation", "frame_id": o["frame_id"], "ts": o["ts"],
+                     "zone": o["zone"], "object_type": o["object_type"], "span": o["span"],
+                     "confidence": o["confidence"], "caption": o["caption"],
+                     "attributes": {k: v["value"]
+                                    for k, v in json.loads(o["attributes"]).items()}}  # fmt: skip
+        elif ev["event_id"] is not None:
+            e = conn.execute(
+                "SELECT e.*, f.ts FROM events e JOIN frames f ON f.frame_id = e.start_frame_id "
+                "WHERE event_id = ?", (ev["event_id"],)
+            ).fetchone()  # fmt: skip
+            item |= {"source": "event", "frame_id": e["start_frame_id"], "ts": e["ts"],
+                     "zone": e["zone"], "event_type": e["event_type"],
+                     "presence_state": e["presence_state"], "end_frame_id": e["end_frame_id"],
+                     "absent_frame_id": e["absent_frame_id"]}  # fmt: skip
+        else:
+            t = conn.execute(
+                "SELECT * FROM telemetry WHERE telemetry_id = ?", (ev["telemetry_id"],)
+            ).fetchone()
+            item |= {"source": "telemetry", "ts": t["ts"], "zone": t["location"],
+                     "telemetry": {"battery_pct": t["battery_pct"],
+                                   "altitude_m": t["altitude_m"]}}  # fmt: skip
+        out.append(item)
+    return out

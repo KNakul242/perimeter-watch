@@ -63,10 +63,21 @@ CREATE TABLE IF NOT EXISTS entities (
     sighting_count INTEGER NOT NULL DEFAULT 0,    -- D36
     entry_count    INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS frame_extractions (
+    frame_id        INTEGER PRIMARY KEY REFERENCES frames(frame_id),
+    visibility      TEXT NOT NULL CHECK (visibility IN ('clear', 'poor')),
+    visibility_span TEXT NOT NULL,
+    model           TEXT NOT NULL,
+    prompt_version  TEXT NOT NULL,
+    cache_key       TEXT NOT NULL,                -- traces to the cached response (D64)
+    latency_s       REAL
+);
 CREATE TABLE IF NOT EXISTS observations (
     observation_id INTEGER PRIMARY KEY,
     frame_id       INTEGER NOT NULL REFERENCES frames(frame_id),
-    entity_id      INTEGER REFERENCES entities(entity_id),
+    entity_id      INTEGER REFERENCES entities(entity_id),  -- NULL while ambiguous (D33)
+    identity       TEXT CHECK (identity IN ('new', 'matched', 'ambiguous')),
+    identity_candidates TEXT,                     -- JSON entity ids when ambiguous
     object_type    TEXT NOT NULL,
     span           TEXT NOT NULL,                 -- verbatim from the caption (D3, D8)
     confidence     REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
@@ -79,7 +90,8 @@ CREATE TABLE IF NOT EXISTS events (
     event_type     TEXT NOT NULL,
     zone           TEXT,
     start_frame_id INTEGER REFERENCES frames(frame_id),
-    end_frame_id   INTEGER REFERENCES frames(frame_id),
+    end_frame_id   INTEGER REFERENCES frames(frame_id),  -- last sighting
+    absent_frame_id INTEGER REFERENCES frames(frame_id), -- clear view that confirmed absence
     presence_state TEXT CHECK (presence_state IN {_in(PRESENCE_STATES)})
 );
 CREATE TABLE IF NOT EXISTS event_observations (
@@ -90,14 +102,23 @@ CREATE TABLE IF NOT EXISTS event_observations (
 CREATE TABLE IF NOT EXISTS alerts (
     alert_id       INTEGER PRIMARY KEY,
     rule           TEXT NOT NULL,
-    episode_key    TEXT NOT NULL,                 -- D57
+    episode_key    TEXT NOT NULL,                 -- one alert per episode (D57)
     event_id       INTEGER REFERENCES events(event_id),
-    severity       TEXT NOT NULL CHECK (severity IN {_in(SEVERITIES)}),
+    entity_id      INTEGER REFERENCES entities(entity_id),
+    zone           TEXT,
+    severity       TEXT NOT NULL CHECK (severity IN {_in(SEVERITIES)}),  -- current
+    opened_severity TEXT NOT NULL CHECK (opened_severity IN {_in(SEVERITIES)}),
     opened_ts      TEXT NOT NULL,
+    opened_frame_id INTEGER REFERENCES frames(frame_id),
+    opened_telemetry_id INTEGER REFERENCES telemetry(telemetry_id),
+    escalated_ts   TEXT,                          -- re-notified when severity rose
+    escalated_frame_id INTEGER REFERENCES frames(frame_id),
+    last_ts        TEXT NOT NULL,
     closed_ts      TEXT,
-    log_line       TEXT,
-    message        TEXT,
-    recommendation TEXT
+    closed_frame_id INTEGER REFERENCES frames(frame_id),
+    passes         INTEGER,
+    message        TEXT NOT NULL,
+    recommendation TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS alert_evidence (
     evidence_id    INTEGER PRIMARY KEY,
@@ -116,6 +137,7 @@ CREATE TABLE IF NOT EXISTS alert_evidence (
 # Children before parents, so drops never violate a foreign key.
 DERIVED_TABLES = (
     "alert_evidence", "alerts", "event_observations", "events", "observations", "entities",
+    "frame_extractions",
 )  # fmt: skip
 
 

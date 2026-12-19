@@ -1,0 +1,158 @@
+"""The agent's narrow tools over the database (D6). Each returns compact JSON-able dicts with
+frame ids, so every answer can cite frames (D19). Read-only."""
+
+import json
+import sqlite3
+from datetime import datetime, time, timedelta
+
+from perimeter_watch.normalize import normalize
+from perimeter_watch.rules import describe
+
+TERMS: dict[str, set[str]] = {
+    "truck": {"truck", "pickup"},
+    "trucks": {"truck", "pickup"},
+    "pickup": {"truck", "pickup"},
+    "car": {"car", "sedan", "hatchback", "coupe"},
+    "cars": {"car", "sedan", "hatchback", "coupe"},
+    "van": {"van"},
+    "vans": {"van"},
+}
+TYPE_WORDS = {
+    "person": "person", "people": "person", "persons": "person", "someone": "person",
+    "vehicle": "vehicle", "vehicles": "vehicle", "hazard": "hazard", "hazards": "hazard",
+    "sign": "sign", "signs": "sign",
+}  # fmt: skip
+
+
+def _parse(conn: sqlite3.Connection, value: str, end: bool) -> datetime:
+    """'HH:MM' is read on the patrol's clock: a time earlier than the first frame's time of
+    day belongs to the next calendar day (patrols run past midnight). ISO passes through."""
+    if "T" in value or len(value) > 5:
+        return datetime.fromisoformat(value)
+    first = datetime.fromisoformat(conn.execute("SELECT min(ts) FROM frames").fetchone()[0])
+    hh, mm = (int(x) for x in value.strip().split(":"))
+    t = time(hh, mm, 59 if end else 0)
+    day = first.date() if t >= first.time().replace(second=0) else first.date() + timedelta(1)
+    return datetime.combine(day, t)
+
+
+def resolve_window(conn: sqlite3.Connection, start: str, end: str) -> tuple[str, str]:
+    s, e = _parse(conn, start, False), _parse(conn, end, True)
+    if e < s:
+        raise ValueError(f"end {end} is before start {start}")
+    return s.isoformat(), e.isoformat()
+
+
+def _objects(conn, frame_id: int) -> list[dict]:
+    return [
+        {"type": r["object_type"], "description": describe(r["object_type"],
+         json.loads(r["attributes"])), "identity": r["identity"]}
+        for r in conn.execute("SELECT * FROM observations WHERE frame_id = ?", (frame_id,))
+    ]  # fmt: skip
+
+
+def _frame(conn, row) -> dict:
+    alerts = conn.execute(
+        "SELECT rule, severity FROM alerts WHERE opened_frame_id = ? OR escalated_frame_id = ?",
+        (row["frame_id"], row["frame_id"]),
+    ).fetchall()
+    return {
+        "frame_id": row["frame_id"], "time": row["ts"][11:16], "date": row["ts"][:10],
+        "zone": row["zone"],
+        "objects": _objects(conn, row["frame_id"]),
+        "alerts": [f"{a['rule']} ({a['severity']})" for a in alerts],
+    }  # fmt: skip
+
+
+def frames_between(conn: sqlite3.Connection, start: str, end: str) -> dict:
+    s, e = resolve_window(conn, start, end)
+    rows = conn.execute(
+        "SELECT * FROM frame_context WHERE ts BETWEEN ? AND ? ORDER BY ts, frame_id", (s, e)
+    ).fetchall()
+    frames = [_frame(conn, r) for r in rows]
+    active = [f for f in frames if f["objects"] or f["alerts"]]
+    return {"window": [s, e], "frames": active,
+            "frames_without_activity": len(frames) - len(active)}  # fmt: skip
+
+
+def find_sightings(conn: sqlite3.Connection, term: str = "", zone: str | None = None) -> dict:
+    words = [w for w in term.lower().replace("-", " ").split() if w]
+    want_type = next((TYPE_WORDS[w] for w in words if w in TYPE_WORDS), None)
+    rest = [w for w in words if w not in TYPE_WORDS]
+    hits = []
+    for r in conn.execute(
+        "SELECT o.*, c.zone, c.ts FROM observations o JOIN frame_context c USING (frame_id) "
+        "ORDER BY c.ts, o.frame_id"
+    ):
+        if zone and r["zone"] != zone:
+            continue
+        if want_type and r["object_type"] != want_type:
+            continue
+        attrs = json.loads(r["attributes"])
+        text = " ".join([r["span"]] + [a["value"] for a in attrs.values()]).lower()
+        tokens = set(text.replace("-", " ").split()) | {normalize("model", t) for t in text.split()}
+        if all(tokens & TERMS.get(w, {w, normalize("model", w)}) for w in rest):
+            if r["frame_id"] not in hits:
+                hits.append(r["frame_id"])
+    rows = [conn.execute("SELECT * FROM frame_context WHERE frame_id = ?", (f,)).fetchone()
+            for f in hits]  # fmt: skip
+    return {"term": term, "zone": zone, "frames": [_frame(conn, r) for r in rows]}
+
+
+def list_alerts(conn: sqlite3.Connection, rule: str | None = None, start: str | None = None,
+                end: str | None = None) -> dict:  # fmt: skip
+    q, args = "SELECT * FROM alerts WHERE 1=1", []
+    if rule:
+        q, args = q + " AND rule = ?", [*args, rule]
+    if start and end:
+        s, e = resolve_window(conn, start, end)
+        q, args = q + " AND opened_ts BETWEEN ? AND ?", [*args, s, e]
+    last = conn.execute("SELECT max(ts) FROM frames").fetchone()[0]
+    out = []
+    for a in conn.execute(q + " ORDER BY opened_ts", args):
+        frames = {r[0] for r in conn.execute(
+            "SELECT o.frame_id FROM alert_evidence ev JOIN observations o USING (observation_id) "
+            "WHERE ev.alert_id = ?", (a["alert_id"],))}  # fmt: skip
+        if a["opened_frame_id"] is None:  # telemetry episode: frames flown during it
+            frames |= {r[0] for r in conn.execute(
+                "SELECT frame_id FROM frames WHERE ts BETWEEN ? AND ?",
+                (a["opened_ts"], a["closed_ts"] or last))}  # fmt: skip
+        out.append({
+            "rule": a["rule"], "severity": a["severity"], "opened": a["opened_ts"][11:16],
+            "date": a["opened_ts"][:10], "escalated": (a["escalated_ts"] or "")[11:16] or None,
+            "closed": (a["closed_ts"] or "")[11:16] or None, "zone": a["zone"],
+            "message": a["message"], "recommendation": a["recommendation"],
+            "frames": sorted(frames),
+        })  # fmt: skip
+    return {"alerts": out}
+
+
+def entity_history(conn: sqlite3.Connection, term: str) -> dict:
+    words = [normalize("model", w) for w in term.lower().split()]
+    out = []
+    for e in conn.execute("SELECT * FROM entities ORDER BY entity_id"):
+        obs = conn.execute(
+            "SELECT o.*, f.ts FROM observations o JOIN frames f USING (frame_id) "
+            "WHERE o.entity_id = ? ORDER BY f.ts", (e["entity_id"],)
+        ).fetchall()  # fmt: skip
+        if not obs:
+            continue
+        attrs = json.loads(obs[0]["attributes"])
+        desc = describe(e["entity_type"], attrs)
+        hay = {normalize("model", t) for t in (desc + " " + e["entity_type"]).lower().split()}
+        if not all(w in hay for w in words):
+            continue
+        out.append({
+            "description": desc, "type": e["entity_type"], "sightings": e["sighting_count"],
+            "entries": e["entry_count"], "frames": [o["frame_id"] for o in obs],
+            "first_seen": obs[0]["ts"][11:16], "last_seen": obs[-1]["ts"][11:16],
+        })  # fmt: skip
+    return {"term": term, "entities": out}
+
+
+TOOLS = {
+    "frames_between": frames_between,
+    "find_sightings": find_sightings,
+    "list_alerts": list_alerts,
+    "entity_history": entity_history,
+}

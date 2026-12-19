@@ -26,6 +26,19 @@ class Thresholds:
 
 THRESHOLDS = Thresholds()
 
+# Identity matching window per entity type (D5). Vehicles have strong attributes and the daily
+# count needs a day; clothing is weak evidence over long gaps, so people get a short window.
+IDENTITY_WINDOW_MIN: dict[str, int] = {"vehicle": 24 * 60, "person": 120}
+DEFAULT_IDENTITY_WINDOW_MIN = 60
+# Attributes that identify an entity of each type. Every key the entity has must be present
+# and equal in a new sighting, so a make-less lookalike never merges (D31, D34).
+IDENTITY_KEYS: dict[str, tuple[str, ...]] = {
+    "vehicle": ("color", "make", "model"),
+    "person": ("top", "color"),
+    "hazard": ("kind",),
+    "sign": ("text",),
+}
+
 ALLOWLIST_ATTRIBUTES = ("color", "make", "model")
 
 
@@ -39,6 +52,11 @@ def load_allowlist(path: Path = paths.ALLOWLIST) -> list[dict[str, str]]:
     return vehicles
 
 
-# Which extraction output the rebuild accepts from the cache (D59). Set in phase 2.
-EXTRACTION_MODEL = "unset"
-PROMPT_VERSION = "unset"
+# Which extraction output the rebuild accepts from the cache (D59, D63). The digest pins the
+# exact local weights; bumping either value invalidates every cached frame.
+EXTRACTION_MODEL = "qwen3.5:9b@d63f830f28d5"
+PROMPT_VERSION = "v3"
+
+# Confidence an observation needs before a rule may act on it (D3). Recall-favouring (D20);
+# the phase 7 sweep varies it.
+RULE_MIN_CONFIDENCE: dict[str, float] = {"default": 0.5}

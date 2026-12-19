@@ -8,7 +8,7 @@ from perimeter_watch import store
 
 EXPECTED = {
     "telemetry", "frames", "observations", "entities", "events",
-    "event_observations", "alerts", "alert_evidence",
+    "event_observations", "alerts", "alert_evidence", "frame_extractions",
 }  # fmt: skip
 
 
@@ -64,8 +64,9 @@ def test_foreign_keys_enforced(conn):
 
 def _alert(conn) -> int:
     conn.execute(
-        "INSERT INTO alerts (rule, episode_key, severity, opened_ts) "
-        "VALUES ('s2_drone_safety', 'k', 'warning', 't')"
+        "INSERT INTO alerts (rule, episode_key, severity, opened_severity, opened_ts, last_ts, "
+        "message, recommendation) VALUES ('s2_drone_safety', 'k', 'warning', 'warning', 't', "
+        "'t', 'm', 'r')"
     )
     return conn.execute("SELECT max(alert_id) FROM alerts").fetchone()[0]
 
@@ -101,8 +102,9 @@ def test_alert_evidence_kind_is_checked(conn):
 def test_severity_scale_is_checked(conn):
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute(
-            "INSERT INTO alerts (rule, episode_key, severity, opened_ts) "
-            "VALUES ('r', 'k', 'urgent', 't')"
+            "INSERT INTO alerts (rule, episode_key, severity, opened_severity, opened_ts, "
+            "last_ts, message, recommendation) VALUES ('r', 'k', 'urgent', 'info', 't', 't', "
+            "'m', 'r')"
         )
 
 
