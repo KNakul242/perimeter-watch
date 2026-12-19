@@ -9,6 +9,11 @@ from datetime import datetime, time, timedelta
 from perimeter_watch.normalize import normalize
 from perimeter_watch.rules import ALERT_NAMES, describe
 
+
+def _clock(ts: str) -> str:
+    return ts[11:16] if ts[17:19] in ("", "00") else ts[11:19]
+
+
 TERMS: dict[str, set[str]] = {
     "truck": {"truck", "pickup"},
     "trucks": {"truck", "pickup"},
@@ -65,7 +70,7 @@ def _frame(conn, row) -> dict:
         (row["frame_id"], row["frame_id"]),
     ).fetchall()
     return {
-        "frame_id": row["frame_id"], "time": row["ts"][11:16], "date": row["ts"][:10],
+        "frame_id": row["frame_id"], "time": _clock(row["ts"]), "date": row["ts"][:10],
         "zone": row["zone"],
         "objects": _objects(conn, row["frame_id"]),
         "alerts": [f"{ALERT_NAMES.get(a['rule'], a['rule'])} ({a['severity']})" for a in alerts],

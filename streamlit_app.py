@@ -72,6 +72,11 @@ SC = SCENARIOS[SC_NAME]
 BUILD = startup.scenario_build_id(SC)
 
 
+def sk(name: str) -> str:
+    """Session-state key scoped to the scenario, so state never crosses scenarios (I-027)."""
+    return f"{SC_NAME}::{name}"
+
+
 @st.cache_resource  # once per server process, build and scenario (D59)
 def _runtime(build: str, scenario: str) -> startup.Runtime:
     return startup.run(SCENARIOS[scenario])
@@ -138,8 +143,9 @@ def show_answer(res: agent.Result) -> None:
         with st.expander("Cited frames"):
             q = "SELECT * FROM frame_context WHERE frame_id = ?"
             rows = [_conn(BUILD, SC_NAME).execute(q, (f,)).fetchone() for f in res.cited_frames]
+            rows = [r for r in rows if r is not None]  # a cited frame may not exist here
             st.dataframe(
-                pd.DataFrame([{"frame": r["frame_id"], "time": r["ts"][5:16].replace("T", " "),
+                pd.DataFrame([{"frame": r["frame_id"], "time": queries.stamp(r["ts"]),
                                "zone": r["zone"], "caption": r["caption"]} for r in rows]),
                 hide_index=True, use_container_width=True,
             )  # fmt: skip
@@ -164,14 +170,18 @@ def evidence(alert_id: int) -> None:
     i = 0
     while i < len(items):
         item = items[i]
-        when = item["ts"][11:16]
+        when = queries.clock(item["ts"])
         if item["source"] == "telemetry":
             run = [item]
             while i + 1 < len(items) and items[i + 1]["source"] == "telemetry":
                 i += 1
                 run.append(items[i])
             a, b = run[0]["telemetry"], run[-1]["telemetry"]
-            span = when if len(run) == 1 else f"{when}–{run[-1]['ts'][11:16]}, {len(run)} readings"
+            span = (
+                when
+                if len(run) == 1
+                else f"{when}–{queries.clock(run[-1]['ts'])}, {len(run)} readings"
+            )
             st.markdown(
                 f"{tag[item['kind']]} · telemetry {span} over {zone_label(item['zone'])} · "
                 f"battery {a['battery_pct']:.0f}→{b['battery_pct']:.0f}% · altitude "
@@ -219,10 +229,12 @@ def replay_panel() -> None:
         st.caption(f"Against the shipped config: {len(d['added'])} added, "
                    f"{len(d['removed'])} removed, {len(d['changed'])} changed.")  # fmt: skip
         for x in d["added"]:
-            st.markdown(f"➕ **{RULE_NAMES.get(x['rule'], x['rule'])}** {x['opened_ts'][5:16]}: "
+            name = RULE_NAMES.get(x["rule"], x["rule"])
+            st.markdown(f"➕ **{name}** {queries.stamp(x['opened_ts'])}: "
                         f"{x['message']}")  # fmt: skip
         for x in d["removed"]:
-            st.markdown(f"➖ **{RULE_NAMES.get(x['rule'], x['rule'])}** {x['opened_ts'][5:16]}: "
+            name = RULE_NAMES.get(x["rule"], x["rule"])
+            st.markdown(f"➖ **{name}** {queries.stamp(x['opened_ts'])}: "
                         f"{x['message']}")  # fmt: skip
         for c in d["changed"]:
             st.markdown(f"✏️ {replay.describe_change(c)}")
@@ -240,7 +252,7 @@ def alerts_tab(conn) -> None:
         with st.container(border=True):
             left, right = st.columns([3, 1])
             left.markdown(f"**{SEVERITY[a['severity']]} · {RULE_NAMES.get(a['rule'], a['rule'])}**")
-            when = a["opened_ts"][5:16].replace("T", " ")
+            when = queries.stamp(a["opened_ts"])
             right.caption(f"opened {when}" + (f" · {a['zone'].replace('_', ' ')}"
                                               if a["zone"] else ""))  # fmt: skip
             st.write(a["message"])
@@ -248,17 +260,17 @@ def alerts_tab(conn) -> None:
             meta = []
             if a["escalated_ts"]:
                 meta.append(f"escalated {a['opened_severity']} → {a['severity']} at "
-                            f"{a['escalated_ts'][11:16]}")  # fmt: skip
+                            f"{queries.clock(a['escalated_ts'])}")  # fmt: skip
             if a["passes"]:
                 meta.append(f"{a['passes']} passes")
-            meta.append(f"closed {a['closed_ts'][11:16]}" if a["closed_ts"] else "open")
+            meta.append(f"closed {queries.clock(a['closed_ts'])}" if a["closed_ts"] else "open")
             st.caption(" · ".join(meta))
             with st.expander("Why it fired — evidence chain", expanded=pos == 0):
                 evidence(a["alert_id"])
-            key = f"explain-{a['alert_id']}-{pos}"  # position too: a key can never repeat
+            key = sk(f"explain-{a['alert_id']}-{pos}")  # scenario + position: never repeats
             if st.button("Explain with AI", key=f"btn-{key}"):
                 st.session_state[key] = ask(
-                    f"Explain the {a['rule']} alert opened at {a['opened_ts'][11:16]} "
+                    f"Explain the {a['rule']} alert opened at {queries.clock(a['opened_ts'])} "
                     f"({a['message']}) and what the property owner should do."
                 )
             if key in st.session_state:
@@ -272,17 +284,17 @@ def ask_tab() -> None:
     cols = st.columns(2)
     for i, q in enumerate(offered):
         if cols[i % 2].button(q, key=f"sq-{i}", use_container_width=True):
-            st.session_state["asked"] = q
+            st.session_state[sk("asked")] = q
     with st.form("ask", clear_on_submit=False):
         q = st.text_input("Your question", max_chars=agent.MAX_INPUT_CHARS,
                           placeholder="e.g. How often did the F150 come in today?")  # fmt: skip
         if st.form_submit_button("Ask") and q.strip():
-            st.session_state["asked"] = q.strip()
-            st.session_state.setdefault("answers", {}).pop(q.strip(), None)  # a fresh answer
-    asked = st.session_state.get("asked")
+            st.session_state[sk("asked")] = q.strip()
+            st.session_state.setdefault(sk("answers"), {}).pop(q.strip(), None)  # a fresh answer
+    asked = st.session_state.get(sk("asked"))
     if asked:
         st.markdown(f"**Q:** {asked}")
-        answers = st.session_state.setdefault("answers", {})
+        answers = st.session_state.setdefault(sk("answers"), {})
         if asked not in answers:  # computed once per ask, never on unrelated reruns
             with st.spinner("Answering…"):
                 answers[asked] = ask(asked)
@@ -404,7 +416,7 @@ def _patrol() -> patrol.PatrolSession:
         st.session_state[f"{key}::build"] = BUILD
     if key not in st.session_state:
         st.session_state[key] = patrol.PatrolSession(SC)
-        st.session_state["patrol_playing"] = False
+        st.session_state[sk("patrol_playing")] = False
     st.session_state["patrol"] = st.session_state[key]
     return st.session_state[key]
 
@@ -414,7 +426,7 @@ def _show_frame(e) -> None:
     tel = ("no telemetry yet (zone unknown)" if f["telemetry_missing"] else
            f"zone **{(f['zone'] or '?').replace('_', ' ')}** · battery {f['battery_pct']:.0f}% · "
            f"altitude {f['altitude_m']:.0f} m")  # fmt: skip
-    st.markdown(f"**Frame {f['frame_id']} · {f['ts'][5:16].replace('T', ' ')}** · {tel}")
+    st.markdown(f"**Frame {f['frame_id']} · {queries.stamp(f['ts'])}** · {tel}")
     st.markdown(f"> {f['caption']}")
     status = f["status"]
     (st.warning if "not confirmed" in status else st.caption)(f"Visibility: {status}")
@@ -438,7 +450,7 @@ def _feed(s: patrol.PatrolSession) -> None:
             st.markdown(f"**{sev}** · {RULE_NAMES.get(c['rule'], c['rule'])}")
             st.write(c["message"])
             extra = f" · {c['evidence'] - 1} later sighting(s) added" if c["evidence"] > 1 else ""
-            st.caption(f"opened {c['opened_ts'][5:16].replace('T', ' ')}{extra}")
+            st.caption(f"opened {queries.stamp(c['opened_ts'])}{extra}")
 
 
 def patrol_tab() -> None:
@@ -449,15 +461,17 @@ def patrol_tab() -> None:
     c1, c2, c3, c4 = st.columns([1, 1, 1, 2])
 
     def toggle_play() -> None:  # runs before the rerun, so the label is right immediately
-        st.session_state["patrol_playing"] = not st.session_state.get("patrol_playing", False)
+        st.session_state[sk("patrol_playing")] = not st.session_state.get(
+            sk("patrol_playing"), False
+        )
 
-    playing = st.session_state.get("patrol_playing", False)
+    playing = st.session_state.get(sk("patrol_playing"), False)
     c1.button("⏸ Pause" if playing else "▶ Play", key="patrol-play", on_click=toggle_play,
               use_container_width=True)  # fmt: skip
     step = c2.button("⏭ Step", key="patrol-step", use_container_width=True)
     if c3.button("⟲ Restart", key="patrol-restart", use_container_width=True):
         s.reset()
-        st.session_state["patrol_playing"] = playing = False
+        st.session_state[sk("patrol_playing")] = playing = False
     speed = c4.select_slider("Speed (frames per second)", [1, 2, 5, 10], value=2,
                              key="patrol-speed")  # fmt: skip
     if SC_NAME == "default":  # the presets are times in the text patrol
@@ -465,24 +479,24 @@ def patrol_tab() -> None:
         preset = j1.selectbox("Jump to", list(patrol.PRESETS), key="patrol-preset")
         if j2.button("Go", key="patrol-go", use_container_width=True):
             s.jump_to(patrol.PRESETS[preset])
-            st.session_state["patrol_last"] = []
+            st.session_state[sk("patrol_last")] = []
     if step:
-        st.session_state["patrol_last"] = s.step()
+        st.session_state[sk("patrol_last")] = s.step()
 
     @st.fragment(run_every=1 if playing and not s.done else None)
     def live_view() -> None:
-        if st.session_state.get("patrol_playing") and not s.done:
+        if st.session_state.get(sk("patrol_playing")) and not s.done:
             shown = []
             for _ in range(speed):
                 shown += s.step()
-            st.session_state["patrol_last"] = shown
+            st.session_state[sk("patrol_last")] = shown
         p50, p95 = s.timing()
         end = " · end of patrol" if s.done else ""
         st.caption(f"{s.frames_seen} frames processed · per-frame p50 {p50:.2f} ms / "
                    f"p95 {p95:.2f} ms ({TIMING_NOTE}){end}")  # fmt: skip
         left, right = st.columns([3, 2])
         with left:
-            last = st.session_state.get("patrol_last", [])
+            last = st.session_state.get(sk("patrol_last"), [])
             for line in patrol.reading_lines(last):
                 if "still open" in line:
                     st.caption(line)

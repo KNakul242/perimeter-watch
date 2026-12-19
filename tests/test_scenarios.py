@@ -100,3 +100,28 @@ def test_thumbnails_follow_each_frames_image_field():
     assert images == {r["frame_id"]: REAL.images_dir / r["image"] for r in rows}
     assert all(p.exists() for p in images.values())
     assert paths.default_scenario().frame_images() == {}
+
+
+def test_ask_on_text_then_switch_to_real_clip_does_not_crash(monkeypatch):
+    # I-027: the reviewer's path that crashed the live app after the real-clip merge.
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    at = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    at.button(key="sq-0").click().run(timeout=60)  # a saved answer citing text-scenario frames
+    at.button(key="patrol-step").click().run(timeout=60)  # live patrol state on the text side
+    at.sidebar.selectbox(key="scenario").set_value("real_clip").run(timeout=60)
+    assert not at.exception
+    assert not any("Source: saved answer" in c.value for c in at.caption)  # no carried answer
+    at.sidebar.selectbox(key="scenario").set_value("default").run(timeout=60)
+    assert not at.exception
+    assert any("Source: saved answer" in c.value for c in at.caption)  # text answer kept
+
+
+def test_clip_times_show_seconds():
+    from perimeter_watch import queries
+
+    assert queries.clock("2026-12-20T14:00:07") == "14:00:07"
+    assert queries.clock("2026-12-18T12:00:00") == "12:00"  # whole minutes unchanged
+    conn = store.connect_readonly(startup.run(REAL).db_path)
+    banner = queries.alert_summary(conn)[0]
+    assert "14:00–14:00:18" in banner or "14:00–14:00:1" in banner
