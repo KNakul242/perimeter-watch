@@ -38,6 +38,15 @@ class Scenario:
     def allowlist(self) -> Path:
         return self.input_dir / "allowlist.json"
 
+    def frame_images(self) -> dict[int, Path]:
+        """frame id -> image file, from each frame's own "image" field (real clip only)."""
+        import json
+
+        if self.images_dir is None or not self.frames.exists():
+            return {}
+        rows = [json.loads(line) for line in self.frames.read_text().splitlines() if line]
+        return {r["frame_id"]: self.images_dir / r["image"] for r in rows if r.get("image")}
+
 
 def default_scenario() -> Scenario:
     """Built at call time from the module constants, so the default path is unchanged."""
