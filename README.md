@@ -32,12 +32,36 @@ At startup the app loads the site config and rebuilds its SQLite database (`arti
 
 The coverage self-test (`data/scenario/example/run_selftest.sh`) needs GNU sed and is skipped on macOS.
 
+## Pipeline and evals
+
+```bash
+ollama serve & ollama pull qwen3.5:9b                    # local extractor (D63)
+.venv/bin/python -m perimeter_watch.extract --subset dev # or --subset all; cached, resumable
+.venv/bin/python -m perimeter_watch.live                 # stream frames as if live; prints alerts
+.venv/bin/python -m evals.extraction_eval                # completeness, faithfulness, recall@FPR
+.venv/bin/python -m evals.alert_eval                     # alert P/R, escalations, false alerts/day
+set -a; . ./.env; set +a; .venv/bin/python -m evals.query_eval   # 15 questions live (Groq)
+.venv/bin/python -m evals.experiments                    # confidence sweep, rule-change replay, latency
+.venv/bin/python -m evals.scale_bench 1 30 100 365       # engine throughput vs days of history
+```
+
+Thresholds are pre-registered in `evals/thresholds.toml`; results land in `evals/results/`.
+Secrets: `GROQ_API_KEY` in `.env` locally and in the app's secrets on Streamlit Cloud.
+
 ## Data
 
 - `data/scenario/input/`: frames, telemetry (separate streams) and the vehicle allowlist. The only scenario data the pipeline reads; a test enforces this.
 - `data/scenario/ground_truth/`: used by the eval harness only.
 - `data/scenario/` is a signed-off dataset; check it with `python3 data/scenario/coverage_check.py --split data/scenario/input data/scenario/ground_truth`.
 
+## Live demo
+
+https://perimeter-watch.streamlit.app/
+
+If you see a wake-up screen, click the button; it takes about 30 seconds.
+
 ## Deploy
 
 Streamlit Community Cloud, from `main`, entrypoint `streamlit_app.py`, Python 3.14. Secrets go in the app's secrets settings, never in the repo.
+
+Keep-alive: Streamlit Community Cloud sleeps an app after about 12 hours without a visit, so the app is opened by hand every 6 hours through the review period (D67).
