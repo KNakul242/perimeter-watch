@@ -114,8 +114,7 @@ def ask(question: str) -> agent.Result:
                                 source="rate_limited")  # fmt: skip
     lim = _limiter()
     chain = agent.default_chain(secrets=_secrets(), cerebras_allowed=lim.remaining(time.time()) > 0)
-    # saved=cache too: the all-providers-down fallback must use this scenario's saved answers
-    res = agent.answer(_conn(BUILD, SC_NAME), question, llm=chain, cache=cache, saved=cache)
+    res = agent.answer(_conn(BUILD, SC_NAME), question, llm=chain, cache=cache)
     if live:
         lim.charge(res.provider_calls.get("cerebras", 0), time.time())
     return res
@@ -290,15 +289,17 @@ def ask_tab() -> None:
 
 
 @st.cache_data
-def _thumbnails_for(scenario: str, build: str) -> dict[int, str]:
+def _thumbnails_for(images_dir: str) -> dict[int, str]:
     import base64
 
-    return {fid: "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).decode()
-            for fid, p in SCENARIOS[scenario].frame_images().items()}  # fmt: skip
+    out = {}
+    for n, img in enumerate(sorted(Path(images_dir).glob("*.jpg")), 1):
+        out[n] = "data:image/jpeg;base64," + base64.b64encode(img.read_bytes()).decode()
+    return out
 
 
 def _thumbnails() -> dict[int, str]:
-    return _thumbnails_for(SC_NAME, BUILD)
+    return _thumbnails_for(str(SC.images_dir))
 
 
 def _frames_table(frames: list[dict], conn) -> None:
