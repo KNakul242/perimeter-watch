@@ -86,10 +86,11 @@ def load_all(conn: sqlite3.Connection, cache_path: Path, model: str,
 
 
 def rebuild_with_engine(conn: sqlite3.Connection, cache_path: Path, model: str,
-                        prompt_version: str, allowlist: list[dict] | None = None):  # fmt: skip
+                        prompt_version: str, allowlist: list[dict] | None = None,
+                        thresholds=None):  # fmt: skip
     """Full rebuild; returns (counts, engine) so a live pipeline can continue from it."""
     counts = load_all(conn, cache_path, model, prompt_version)
-    engine = timeline.process(conn, allowlist=allowlist)
+    engine = timeline.process(conn, allowlist=allowlist, thresholds=thresholds)
     counts["entities"] = len(engine.entities)
     steps = sorted(engine.step_ms)
     counts["rule_step_ms_p50"] = round(steps[len(steps) // 2], 3) if steps else 0
