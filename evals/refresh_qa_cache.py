@@ -1,0 +1,34 @@
+"""Rebuild the dashboard's saved answers (D23) from the current extraction and rules.
+Writes ONLY the suggested questions and the summary, so no answer from older data survives.
+Usage: set -a; . ./.env; set +a; python -m evals.refresh_qa_cache
+"""
+
+import json
+import time
+
+from perimeter_watch import agent, config, ingest, paths, rebuild, store
+
+
+def main() -> None:
+    conn = store.connect(":memory:")
+    store.init_schema(conn)
+    ingest.ingest(conn, paths.FRAMES, paths.TELEMETRY)
+    rebuild.rebuild(conn, paths.EXTRACTION_CACHE, config.EXTRACTION_MODEL, config.PROMPT_VERSION)
+    llm, cache = agent.groq_client(), {}
+    for q in [*agent.SUGGESTED_QUESTIONS, agent.SUMMARY_QUESTION]:
+        for attempt in range(3):
+            res = agent.answer(conn, q, llm=llm, cache={})
+            if res.source == "live":
+                break
+            time.sleep(30 * (attempt + 1))
+        if res.source != "live":
+            raise SystemExit(f"could not answer live: {q!r} ({res.source}); cache not written")
+        cache[agent.cache_key(q)] = {"text": res.text, "cited_frames": res.cited_frames}
+        print(f"ok  {res.cited_frames}  {q}", flush=True)
+        time.sleep(8)
+    agent.QA_CACHE.write_text(json.dumps(cache, indent=1, sort_keys=True))
+    print(f"wrote {len(cache)} answers for {config.EXTRACTION_MODEL} {config.PROMPT_VERSION}")
+
+
+if __name__ == "__main__":
+    main()

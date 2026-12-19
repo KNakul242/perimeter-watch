@@ -26,16 +26,8 @@ RULE_NAMES = {
     "s2_drone_safety": "Drone safety", "s3_obstruction": "Obstruction",
     "ambiguous_review": "Identity needs review",
 }  # fmt: skip
-SUGGESTED = [
-    "What happened between 12:00 and 12:30?",
-    "Show all truck events",
-    "When was the white van seen?",
-    "Show all people at the main gate",
-    "What happened between 23:55 and 00:20?",
-    "When did the drone report low battery?",
-    "When was the unknown vehicle at the garage?",
-]
-SUMMARY_KEY = agent.cache_key("Summarize the whole patrol in one sentence.")
+SUGGESTED = agent.SUGGESTED_QUESTIONS
+SUMMARY_KEY = agent.cache_key(agent.SUMMARY_QUESTION)
 
 
 # Keyed on a build id: Streamlit keeps cache_resource across redeploys in the same process, so

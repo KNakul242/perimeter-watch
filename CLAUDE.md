@@ -49,7 +49,7 @@ Update this section at each merge into `develop`: phase, branch, what works, wha
 - The name of the company that set the assignment must never appear in a tracked file, commit message, branch name, prompt or UI text (DEVELOPMENT_RULES §1a). The terms are in `docs/specs/FORBIDDEN_TERMS.txt`; never copy them anywhere else.
 - `data/scenario/` is signed off and read-only. The pipeline reads only `data/scenario/input/` and its own `artifacts/`; only `evals/` reads ground truth.
 - Never commit to `main` or `develop` directly; one `feature/<name>` branch per phase, merged with `--no-ff`. Commit messages cite D-entries or issue ids.
-- Don't set up CI, hooks or pipelines; the keep-alive workflow is the only exception.
+- Don't set up CI, hooks or pipelines (D17); keep-alive is a manual check (D67).
 
 ## Commands
 

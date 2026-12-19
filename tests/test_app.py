@@ -23,8 +23,12 @@ def test_renders_without_exception(app):
 
 
 def test_every_alert_has_a_card_with_recommendation(app):
+    from perimeter_watch import startup, store
+
+    conn = store.connect_readonly(startup.paths.DB_PATH)
+    n_alerts = conn.execute("SELECT count(*) FROM alerts").fetchone()[0]
     recs = [m.value for m in app.markdown if m.value.startswith("**Recommended:**")]
-    assert len(recs) == 10
+    assert n_alerts > 0 and len(recs) == n_alerts
 
 
 def test_suggested_question_answers_from_cache_without_key(app):
