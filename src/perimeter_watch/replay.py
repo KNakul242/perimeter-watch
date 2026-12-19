@@ -8,16 +8,17 @@ from perimeter_watch import config, ingest, paths, rebuild, store
 FIELDS = ("severity", "opened_severity", "opened_ts", "escalated_ts", "closed_ts", "message")
 
 
-def run(thresholds) -> list[dict]:
+def run(thresholds, scenario=None) -> list[dict]:
+    sc = scenario or paths.default_scenario()
     conn = store.connect(":memory:")
     store.init_schema(conn)
-    ingest.ingest(conn, paths.FRAMES, paths.TELEMETRY)
+    ingest.ingest(conn, sc.frames, sc.telemetry)
     rebuild.rebuild_with_engine(
         conn,
-        paths.EXTRACTION_CACHE,
+        sc.extraction_cache,
         config.EXTRACTION_MODEL,
         config.PROMPT_VERSION,
-        config.load_allowlist(),
+        config.load_allowlist(sc.allowlist),
         thresholds,
     )
     rows = [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY alert_id")]
