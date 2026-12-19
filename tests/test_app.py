@@ -128,3 +128,20 @@ def test_live_answer_is_computed_once_not_on_every_rerun(app, monkeypatch):
     app.button[-1].click().run(timeout=60)
     app.button(key="patrol-step").click().run(timeout=60)  # an unrelated rerun
     assert calls == ["anything new at the garage?"]
+
+
+def test_new_code_replaces_stale_modules_in_a_long_lived_process(monkeypatch):
+    # Streamlit Cloud reruns the new app script in the old process, where perimeter_watch
+    # modules from an older deploy are still loaded (I-023). Simulate exactly that.
+    import sys
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    first = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    assert not first.exception
+    stale_rules = sys.modules["perimeter_watch.rules"]
+    del stale_rules.ALERT_NAMES  # an "old" module without a name the new app uses
+    sys.modules["perimeter_watch"]._code_fingerprint = "an older deploy"
+    second = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    assert not second.exception
+    assert hasattr(sys.modules["perimeter_watch.rules"], "ALERT_NAMES")
