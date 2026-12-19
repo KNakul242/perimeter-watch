@@ -1,0 +1,52 @@
+# Pre-registered eval thresholds and matching rules (DEVELOPMENT_RULES §3, D8, D45, D59).
+# Approved by Nakul 2026-12-19 and committed before any eval run. Never edit a value silently:
+# add a new one with the reason and keep the old one visible.
+# All scores on this scenario are dev-set scores (D56).
+
+[subset]
+# Prompt iteration and operating-point selection use `dev` only. Everything else is held out.
+# Rule: (A) earliest frame for each object type and attribute key; (B) traps not in A (fog);
+# (C) every other remaining fact frame by id, starting with the first; (D) earliest empty,
+# clear frame per zone.
+dev = [1, 2, 3, 10, 12, 17, 18, 21, 23, 25, 30, 34, 49, 58, 119, 125, 127, 130]
+
+[matching]
+# Completeness: an extracted object is paired with a ground-truth object in the same frame and
+# of the same type, one-to-one, greedily by most matching attributes.
+# An attribute matches when, after the pipeline's normalization (D55), case-insensitively:
+#   - text: every token of the ground-truth value appears in the extracted value;
+#   - activity: only the ground-truth value's first comma-separated clause is compared;
+#   - blocking: the extracted attribute is present and true.
+# Completeness = matched attributes / ground-truth attributes.
+# Faithfulness (D8): the span is a verbatim substring of the caption and contains the raw value.
+activity_first_clause_only = true
+
+[extraction]
+completeness_min = 0.85        # recall first (D20); 9B model, so not perfect
+faithfulness_min = 0.95        # a failed span is a fabrication
+object_precision_min = 0.80    # hallucinated objects become false alerts
+visibility_accuracy_min = 0.98 # and the fog frame must be "poor" (D9)
+fog_frame_must_be_poor = true
+
+[extraction.operating_points]
+# Confidence cutoff = max recall with FPR <= target, chosen on dev, scored on held-out.
+# Negatives: frames with no ground-truth facts (FPR = share with any object >= cutoff).
+# Report counts and Wilson 95% intervals; if a target is unreachable, say so, don't interpolate.
+recall_at_fpr_2pct_min = 0.75
+recall_at_fpr_5pct_min = 0.85
+
+[alerts]
+# Pooled over rules; a second alert inside an open episode is a false positive (D57).
+recall_min = 0.90               # recall-leaning operating point (D20)
+precision_min = 0.75
+false_alerts_per_day_max = 3    # alert fatigue in absolute terms
+life_safety_rules = ["s1_smoke_fire", "s2_drone_safety"]
+life_safety_recall_min = 1.0    # a missed fire or drone-safety event is not acceptable
+
+[queries]
+answer_accuracy_min = 0.75      # 12 of 15
+cited_frames_f1_min = 0.80
+
+[latency]
+rule_time_p95_ms_max = 100      # live rule evaluation per frame or reading
+extraction_budget_s = 1.0       # D8 budget, reported as is; local 9B is expected to miss it (D63)

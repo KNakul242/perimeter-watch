@@ -9,21 +9,25 @@ from perimeter_watch import extraction_cache, ingest, rebuild, store
 
 MODEL, PROMPT = "test-model", "v1"
 CAPTION = "A person in a red hoodie stands at the gate."
+VIS = {"value": "clear", "span": ""}
 
 
 def _cache_row(frame_id, caption, model=MODEL, prompt=PROMPT):
     return {
         "key": extraction_cache.cache_key(frame_id, caption, model, prompt),
         "frame_id": frame_id,
+        "latency_s": 1.0,
+        "error": None,
         "output": {
+            "visibility": VIS,
             "observations": [
                 {
                     "object_type": "person",
                     "span": "A person in a red hoodie",
                     "confidence": 0.9,
-                    "attributes": {"top": {"span": "red hoodie", "value": "red top"}},
+                    "attributes": [{"key": "top", "span": "red hoodie", "value": "red hoodie"}],
                 }
-            ]
+            ],
         },
     }
 
@@ -75,7 +79,8 @@ def test_stale_cache_entry_is_not_served(db, tmp_path):
 
 def test_missing_cache_file_rebuilds_empty(db, tmp_path):
     counts = rebuild.rebuild(db, tmp_path / "absent.jsonl", MODEL, PROMPT)
-    assert counts == {"frames": 1, "observations": 0, "cache_misses": 1}
+    assert counts["frames"] == 1 and counts["observations"] == 0
+    assert counts["cache_misses"] == 1
 
 
 def test_rebuild_makes_no_network_call(db, tmp_path):

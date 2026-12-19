@@ -12,7 +12,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tests"]
+pythonpath = ["src", "tests", "."]
 markers = ["llm: calls a real LLM; excluded from the default suite (run with -m llm)"]
 addopts = "-m 'not llm'"
 

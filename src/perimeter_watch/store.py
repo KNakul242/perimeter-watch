@@ -63,6 +63,15 @@ CREATE TABLE IF NOT EXISTS entities (
     sighting_count INTEGER NOT NULL DEFAULT 0,    -- D36
     entry_count    INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS frame_extractions (
+    frame_id        INTEGER PRIMARY KEY REFERENCES frames(frame_id),
+    visibility      TEXT NOT NULL CHECK (visibility IN ('clear', 'poor')),
+    visibility_span TEXT NOT NULL,
+    model           TEXT NOT NULL,
+    prompt_version  TEXT NOT NULL,
+    cache_key       TEXT NOT NULL,                -- traces to the cached response (D64)
+    latency_s       REAL
+);
 CREATE TABLE IF NOT EXISTS observations (
     observation_id INTEGER PRIMARY KEY,
     frame_id       INTEGER NOT NULL REFERENCES frames(frame_id),
@@ -116,6 +125,7 @@ CREATE TABLE IF NOT EXISTS alert_evidence (
 # Children before parents, so drops never violate a foreign key.
 DERIVED_TABLES = (
     "alert_evidence", "alerts", "event_observations", "events", "observations", "entities",
+    "frame_extractions",
 )  # fmt: skip
 
 
