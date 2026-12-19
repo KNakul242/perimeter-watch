@@ -67,3 +67,43 @@ def log_lines(conn: sqlite3.Connection) -> list[dict]:
         out.append({"frame_id": r["frame_id"], "ts": r["ts"],
                     "text": f"{desc} spotted at {zone}, {r['ts'][11:16]}"})  # fmt: skip
     return out
+
+
+def evidence_chain(conn: sqlite3.Connection, alert_id: int) -> list[dict]:
+    """Why an alert fired (D2a): each evidence item resolved to its frame or reading."""
+    import json
+
+    out = []
+    for ev in conn.execute(
+        "SELECT * FROM alert_evidence WHERE alert_id = ? ORDER BY evidence_id", (alert_id,)
+    ):
+        item = {"kind": ev["kind"], "frame_id": None, "telemetry": None}
+        if ev["observation_id"] is not None:
+            o = conn.execute(
+                "SELECT o.*, c.ts, c.zone, c.caption FROM observations o "
+                "JOIN frame_context c USING (frame_id) WHERE observation_id = ?",
+                (ev["observation_id"],),
+            ).fetchone()
+            item |= {"source": "observation", "frame_id": o["frame_id"], "ts": o["ts"],
+                     "zone": o["zone"], "object_type": o["object_type"], "span": o["span"],
+                     "confidence": o["confidence"], "caption": o["caption"],
+                     "attributes": {k: v["value"]
+                                    for k, v in json.loads(o["attributes"]).items()}}  # fmt: skip
+        elif ev["event_id"] is not None:
+            e = conn.execute(
+                "SELECT e.*, f.ts FROM events e JOIN frames f ON f.frame_id = e.start_frame_id "
+                "WHERE event_id = ?", (ev["event_id"],)
+            ).fetchone()  # fmt: skip
+            item |= {"source": "event", "frame_id": e["start_frame_id"], "ts": e["ts"],
+                     "zone": e["zone"], "event_type": e["event_type"],
+                     "presence_state": e["presence_state"], "end_frame_id": e["end_frame_id"],
+                     "absent_frame_id": e["absent_frame_id"]}  # fmt: skip
+        else:
+            t = conn.execute(
+                "SELECT * FROM telemetry WHERE telemetry_id = ?", (ev["telemetry_id"],)
+            ).fetchone()
+            item |= {"source": "telemetry", "ts": t["ts"], "zone": t["location"],
+                     "telemetry": {"battery_pct": t["battery_pct"],
+                                   "altitude_m": t["altitude_m"]}}  # fmt: skip
+        out.append(item)
+    return out
