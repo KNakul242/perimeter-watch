@@ -38,14 +38,19 @@ SUGGESTED = [
 SUMMARY_KEY = agent.cache_key("Summarize the whole patrol in one sentence.")
 
 
-@st.cache_resource  # once per server process (D59)
-def _runtime() -> startup.Runtime:
+# Keyed on a build id: Streamlit keeps cache_resource across redeploys in the same process, so
+# keying only on the function's source served a database built by older code (I-014).
+BUILD = startup.build_id()
+
+
+@st.cache_resource  # once per server process and build (D59)
+def _runtime(build: str) -> startup.Runtime:
     return startup.run()
 
 
 @st.cache_resource
-def _conn():
-    return store.connect_readonly(_runtime().db_path)
+def _conn(build: str):
+    return store.connect_readonly(_runtime(build).db_path)
 
 
 @st.cache_resource
@@ -76,7 +81,7 @@ def ask(question: str) -> agent.Result:
         if not ok:
             return agent.Result(reason + " Suggested questions still answer instantly.",
                                 source="rate_limited")  # fmt: skip
-    return agent.answer(_conn(), question, llm=agent.groq_client(_api_key()), cache=cache)
+    return agent.answer(_conn(BUILD), question, llm=agent.groq_client(_api_key()), cache=cache)
 
 
 def show_answer(res: agent.Result) -> None:
@@ -86,7 +91,7 @@ def show_answer(res: agent.Result) -> None:
                                        if res.cited_frames else ""))  # fmt: skip
     if res.cited_frames:
         with st.expander("Cited frames"):
-            rows = [_conn().execute("SELECT * FROM frame_context WHERE frame_id = ?", (f,))
+            rows = [_conn(BUILD).execute("SELECT * FROM frame_context WHERE frame_id = ?", (f,))
                     .fetchone() for f in res.cited_frames]  # fmt: skip
             st.dataframe(
                 pd.DataFrame([{"frame": r["frame_id"], "time": r["ts"][5:16].replace("T", " "),
@@ -100,7 +105,7 @@ def highlight(caption: str, span: str) -> str:
 
 
 def evidence(alert_id: int) -> None:
-    for item in queries.evidence_chain(_conn(), alert_id):
+    for item in queries.evidence_chain(_conn(BUILD), alert_id):
         tag = {"observed": "👁 observed", "derived": "⚙ derived", "inferred": "✨ inferred"}
         when = item["ts"][11:16]
         if item["source"] == "observation":
@@ -251,7 +256,7 @@ def about_tab(rt: startup.Runtime) -> None:
 
 
 def main() -> None:
-    rt, conn = _runtime(), _conn()
+    rt, conn = _runtime(BUILD), _conn(BUILD)
     st.title("Perimeter Watch")
     st.caption("Drone security analyst for one property: alerts with cited evidence, and answers "
                "about past footage.")  # fmt: skip

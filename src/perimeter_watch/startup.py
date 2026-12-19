@@ -1,5 +1,6 @@
 """Process startup: rebuild the database from input/ + extraction cache. No LLM call (D58)."""
 
+import hashlib
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,6 +8,24 @@ from pathlib import Path
 from perimeter_watch import config, ingest, paths, rebuild, store
 
 log = logging.getLogger(__name__)
+
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+# Everything a rebuild depends on: code (incl. prompts), extraction cache, input streams.
+BUILD_INPUTS = [PACKAGE_DIR, paths.EXTRACTION_CACHE, paths.INPUT_DIR]
+
+
+def build_id(inputs: list[Path] | None = None) -> str:
+    """Hash of the code and data a rebuild depends on. The dashboard keys its cached database
+    on this, so a deploy that changes any of them rebuilds instead of serving a stale one."""
+    h = hashlib.sha256()
+    for root in inputs or BUILD_INPUTS:
+        files = sorted(root.rglob("*")) if root.is_dir() else [root]
+        for f in files:
+            if f.is_file() and "__pycache__" not in f.parts:
+                h.update(str(f.relative_to(root.parent)).encode())
+                h.update(f.read_bytes())
+    return h.hexdigest()[:16]
 
 
 @dataclass(frozen=True)
