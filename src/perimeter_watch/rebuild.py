@@ -29,7 +29,9 @@ def _clean_attributes(attrs: list[dict], caption: str) -> tuple[dict, int]:
     return kept, dropped
 
 
-def _load_frame(conn, frame_id, caption, rec, model, prompt_version, counts) -> None:
+def load_extraction(conn, frame_id, caption, rec, model, prompt_version, counts=None) -> None:
+    """Validate one cached extraction and write it (shared by rebuild and the live path)."""
+    counts = counts if counts is not None else _new_counts()
     out = rec["output"]
     conn.execute(
         "INSERT INTO frame_extractions (frame_id, visibility, visibility_span, model, "
@@ -59,28 +61,43 @@ def _load_frame(conn, frame_id, caption, rec, model, prompt_version, counts) -> 
         counts["observations"] += 1
 
 
-def rebuild(
-    conn: sqlite3.Connection, cache_path: Path, model: str, prompt_version: str
-) -> dict[str, int]:
+def _new_counts() -> dict[str, int]:
+    return dict.fromkeys(
+        ("frames", "observations", "cache_misses", "dropped_objects", "dropped_attributes"), 0
+    )
+
+
+def load_all(conn: sqlite3.Connection, cache_path: Path, model: str,
+             prompt_version: str) -> dict[str, int]:  # fmt: skip
+    """Drop and recreate derived tables, then load every cached extraction (no LLM)."""
     store.drop_derived(conn)
     store.init_schema(conn)
     cache = extraction_cache.load(cache_path)
-    counts = dict.fromkeys(
-        ("frames", "observations", "cache_misses", "dropped_objects", "dropped_attributes"),
-        0,
-    )  # fmt: skip
+    counts = _new_counts()
     for frame_id, caption in conn.execute("SELECT frame_id, caption FROM frames ORDER BY ts"):
         counts["frames"] += 1
         rec = cache.get(extraction_cache.cache_key(frame_id, caption, model, prompt_version))
         if rec is None:
             counts["cache_misses"] += 1
             continue
-        _load_frame(conn, frame_id, caption, rec, model, prompt_version, counts)
+        load_extraction(conn, frame_id, caption, rec, model, prompt_version, counts)
     conn.commit()
-    engine = timeline.process(conn)
+    return counts
+
+
+def rebuild_with_engine(conn: sqlite3.Connection, cache_path: Path, model: str,
+                        prompt_version: str, allowlist: list[dict] | None = None):  # fmt: skip
+    """Full rebuild; returns (counts, engine) so a live pipeline can continue from it."""
+    counts = load_all(conn, cache_path, model, prompt_version)
+    engine = timeline.process(conn, allowlist=allowlist)
     counts["entities"] = len(engine.entities)
     steps = sorted(engine.step_ms)
     counts["rule_step_ms_p50"] = round(steps[len(steps) // 2], 3) if steps else 0
     counts["rule_step_ms_p95"] = round(steps[int(0.95 * (len(steps) - 1))], 3) if steps else 0
     log.info("rebuild: %s", counts)
-    return counts
+    return counts, engine
+
+
+def rebuild(conn: sqlite3.Connection, cache_path: Path, model: str, prompt_version: str,
+            allowlist: list[dict] | None = None) -> dict[str, int]:  # fmt: skip
+    return rebuild_with_engine(conn, cache_path, model, prompt_version, allowlist)[0]

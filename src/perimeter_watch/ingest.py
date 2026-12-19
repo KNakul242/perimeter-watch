@@ -61,31 +61,37 @@ def merged_stream(frames_path: Path, telemetry_path: Path) -> Iterator[tuple[str
         yield kind, row
 
 
+def insert_reading(conn: sqlite3.Connection, row: dict) -> int:
+    return conn.execute(
+        "INSERT INTO telemetry (ts, location, altitude_m, battery_pct, lat, lon, heading_deg) "
+        "VALUES (:ts, :location, :altitude_m, :battery_pct, :lat, :lon, :heading_deg)",
+        row,
+    ).lastrowid
+
+
+def insert_frame(conn: sqlite3.Connection, row: dict, telemetry_id: int | None) -> None:
+    """Store the frame with a reference to its joined reading (D48, D62); None means no reading
+    came before it, which is flagged, not rejected (D54)."""
+    conn.execute(
+        "INSERT INTO frames (frame_id, ts, caption, telemetry_id) VALUES (?, ?, ?, ?)",
+        (row["frame_id"], row["ts"], row["caption"], telemetry_id),
+    )
+    if telemetry_id is None:
+        log.warning("frame %s at %s has no earlier telemetry (D54)", row["frame_id"], row["ts"])
+
+
 def ingest(conn: sqlite3.Connection, frames_path: Path, telemetry_path: Path) -> dict[str, int]:
-    """Append both streams; each frame stores the id of its joined reading (D48, D62)."""
+    """Append both streams in time order; each frame joins the latest reading (D48)."""
     counts = {"frames": 0, "telemetry": 0, "telemetry_missing": 0}
     latest_id = None
     for kind, row in merged_stream(frames_path, telemetry_path):
         if kind == "telemetry":
-            cur = conn.execute(
-                "INSERT INTO telemetry (ts, location, altitude_m, battery_pct, lat, lon, "
-                "heading_deg) VALUES (:ts, :location, :altitude_m, :battery_pct, :lat, :lon, "
-                ":heading_deg)",
-                row,
-            )
-            latest_id = cur.lastrowid
+            latest_id = insert_reading(conn, row)
             counts["telemetry"] += 1
         else:
-            conn.execute(
-                "INSERT INTO frames (frame_id, ts, caption, telemetry_id) VALUES (?, ?, ?, ?)",
-                (row["frame_id"], row["ts"], row["caption"], latest_id),
-            )
+            insert_frame(conn, row, latest_id)
             counts["frames"] += 1
-            if latest_id is None:
-                counts["telemetry_missing"] += 1
-                log.warning(
-                    "frame %s at %s has no earlier telemetry (D54)", row["frame_id"], row["ts"]
-                )
+            counts["telemetry_missing"] += latest_id is None
     conn.commit()
     log.info("ingest: %s", counts)
     return counts
