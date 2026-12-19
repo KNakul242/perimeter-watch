@@ -53,3 +53,28 @@ def test_build_id_default_covers_package_and_inputs():
     assert any(p.endswith("perimeter_watch") for p in covered)
     assert any("extraction_cache" in p for p in covered)
     assert any(p.endswith("input") for p in covered)
+
+
+def test_concurrent_startups_neither_crash_nor_duplicate(tmp_path, monkeypatch):
+    # Streamlit Cloud can run several first page loads at once after a redeploy (I-015).
+    import threading
+
+    monkeypatch.setattr(startup.paths, "DB_PATH", tmp_path / "perimeter.db")
+    errors = []
+
+    def go():
+        try:
+            startup.run()
+        except Exception as e:  # noqa: BLE001 - the test records any failure
+            errors.append(repr(e))
+
+    threads = [threading.Thread(target=go) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    conn = store.connect_readonly(tmp_path / "perimeter.db")
+    ids = [r[0] for r in conn.execute("SELECT alert_id FROM alerts")]
+    assert ids and len(ids) == len(set(ids))
+    assert not list(tmp_path.glob("*.building*"))  # no temp files left behind

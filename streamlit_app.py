@@ -125,7 +125,7 @@ def alerts_tab(conn) -> None:
     order = ["critical", "warning", "review", "info"]
     chosen = st.multiselect("Severity", order, default=order,
                             format_func=lambda s: SEVERITY[s])  # fmt: skip
-    for a in [r for r in rows if r["severity"] in chosen]:
+    for pos, a in enumerate(r for r in rows if r["severity"] in chosen):
         with st.container(border=True):
             left, right = st.columns([3, 1])
             left.markdown(f"**{SEVERITY[a['severity']]} · {RULE_NAMES.get(a['rule'], a['rule'])}**")
@@ -144,7 +144,7 @@ def alerts_tab(conn) -> None:
             st.caption(" · ".join(meta))
             with st.expander("Why it fired — evidence chain"):
                 evidence(a["alert_id"])
-            key = f"explain-{a['alert_id']}"
+            key = f"explain-{a['alert_id']}-{pos}"  # position too: a key can never repeat
             if st.button("Explain with AI", key=f"btn-{key}"):
                 st.session_state[key] = ask(
                     f"Explain the {a['rule']} alert opened at {a['opened_ts'][11:16]} "
