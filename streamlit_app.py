@@ -12,7 +12,7 @@ import uuid
 import pandas as pd
 import streamlit as st
 
-from perimeter_watch import agent, queries, startup, store, tools
+from perimeter_watch import agent, queries, scores, startup, store, tools
 from perimeter_watch.ratelimit import RateLimiter
 
 st.set_page_config(page_title="Perimeter Watch", page_icon="🛰️", layout="wide")
@@ -47,7 +47,7 @@ def _conn(build: str):
 
 @st.cache_resource
 def _limiter() -> RateLimiter:
-    return RateLimiter(per_key=5, window_s=600, daily=25)
+    return RateLimiter(per_key=5, window_s=600, daily=90)  # Groq requests/day (D23, D63)
 
 
 def _api_key() -> str | None:
@@ -66,14 +66,19 @@ def _viewer() -> str:
 
 
 def ask(question: str) -> agent.Result:
-    """Cached answers are free; a live question passes the rate limits first (D23)."""
+    """Cached answers are free; a live question passes the rate limits first and is charged
+    the provider requests it actually made (D23)."""
     cache = agent.load_cache()
-    if agent.cache_key(question) not in cache:
+    live = agent.cache_key(question) not in cache
+    if live:
         ok, reason = _limiter().allow(_viewer(), time.time())
         if not ok:
             return agent.Result(reason + " Suggested questions still answer instantly.",
                                 source="rate_limited")  # fmt: skip
-    return agent.answer(_conn(BUILD), question, llm=agent.groq_client(_api_key()), cache=cache)
+    res = agent.answer(_conn(BUILD), question, llm=agent.groq_client(_api_key()), cache=cache)
+    if live:
+        _limiter().charge(res.llm_calls, time.time())
+    return res
 
 
 def show_answer(res: agent.Result) -> None:
@@ -121,7 +126,9 @@ def evidence(alert_id: int) -> None:
 
 
 def alerts_tab(conn) -> None:
-    rows = conn.execute("SELECT * FROM alerts ORDER BY opened_ts, alert_id").fetchall()
+    rank = {"critical": 0, "warning": 1, "review": 2, "info": 3}
+    rows = sorted(conn.execute("SELECT * FROM alerts ORDER BY opened_ts, alert_id").fetchall(),
+                  key=lambda r: rank[r["severity"]])  # critical first, then by time  # fmt: skip
     order = ["critical", "warning", "review", "info"]
     chosen = st.multiselect("Severity", order, default=order,
                             format_func=lambda s: SEVERITY[s])  # fmt: skip
@@ -142,7 +149,7 @@ def alerts_tab(conn) -> None:
                 meta.append(f"{a['passes']} passes")
             meta.append(f"closed {a['closed_ts'][11:16]}" if a["closed_ts"] else "open")
             st.caption(" · ".join(meta))
-            with st.expander("Why it fired — evidence chain"):
+            with st.expander("Why it fired — evidence chain", expanded=pos == 0):
                 evidence(a["alert_id"])
             key = f"explain-{a['alert_id']}-{pos}"  # position too: a key can never repeat
             if st.button("Explain with AI", key=f"btn-{key}"):
@@ -156,8 +163,10 @@ def alerts_tab(conn) -> None:
 
 def ask_tab() -> None:
     st.write("Ask about the patrol. Answers cite the frames they rely on.")
+    saved = agent.load_cache()
+    offered = [q for q in SUGGESTED if agent.cache_key(q) in saved]  # only instant answers
     cols = st.columns(2)
-    for i, q in enumerate(SUGGESTED):
+    for i, q in enumerate(offered):
         if cols[i % 2].button(q, key=f"sq-{i}", use_container_width=True):
             st.session_state["asked"] = q
     with st.form("ask", clear_on_submit=False):
@@ -183,7 +192,7 @@ def _frames_table(frames: list[dict], conn) -> None:
     }
     st.dataframe(pd.DataFrame([{
         "frame": f["frame_id"], "time": f"{f['date'][5:]} {f['time']}", "zone": f["zone"],
-        "objects": "; ".join(o["description"] for o in f["objects"]),
+        "objects": "; ".join(o["description"] for o in f["objects"]) or (f.get("note") or ""),
         "alerts": ", ".join(f["alerts"]),
         "flags": " ".join(filter(None, [
             "no telemetry" if flags[f["frame_id"]]["telemetry_missing"] else "",
@@ -230,10 +239,9 @@ def about_tab(rt: startup.Runtime) -> None:
         "search tools, and must cite frames.\n\n"
         "**What 'not seen' means.** The drone patrols, so each zone is in view only now and "
         "then. Absence counts only when the zone was in clear view; fog confirms nothing.\n\n"
-        "**Scores (on the development scenario, not proof of generalization).** Alerts: "
-        "10/10 expected, 0 false. Extraction faithfulness 1.0; completeness 0.82 on held-out "
-        "frames. Questions: 12/15 accurate."
     )
+    st.markdown("**Scores** (on the development scenario, not proof of generalization): "
+                + scores.summary())  # fmt: skip
     c = rt.counts
     st.caption(f"Rebuilt at startup with no model call: {c['frames']} frames, "
                f"{c['telemetry']} telemetry readings, {c['observations']} observations, "

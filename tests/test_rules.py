@@ -321,3 +321,14 @@ def test_evidence_chain_query_resolves_every_link():
     obs = [i for i in loiter if i["source"] == "observation"]
     assert obs[0]["span"] == "person" and obs[0]["caption"].startswith("frame")
     assert any(i["source"] == "event" and i["presence_state"] for i in loiter)
+
+
+def test_vehicle_descriptions_use_normalized_values():
+    # UI: one spelling per vehicle ("F-150" and "F150" both show as "F150").
+    a = {"color": {"raw": "Blue", "value": "blue"}, "make": {"raw": "FORD", "value": "ford"},
+         "model": {"raw": "F-150", "value": "f150"}}  # fmt: skip
+    from perimeter_watch.rules import describe
+
+    assert describe("vehicle", a) == "Blue Ford F150"
+    b = {"color": {"value": "white"}, "make": {"value": "ram"}, "model": {"value": "promaster"}}
+    assert describe("vehicle", b) == "White Ram Promaster"

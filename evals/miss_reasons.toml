@@ -1,0 +1,8 @@
+# Human analysis of each expected alert the current pipeline misses, one line each.
+# The dashboard's About tab shows these next to the alert score (read at startup).
+# Keyed by rule and expected frame; update whenever evals/results/alerts.json changes.
+
+[[miss]]
+rule = "s3_obstruction"
+frame = 32
+reason = "prompt v4 extraction did not attach 'blocking' to the Corolla (frame 30's 'Blocking the main gate' was read as a sign), so no zone saw a blocking vehicle on two passes"
