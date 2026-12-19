@@ -58,9 +58,8 @@ def _secrets():
 
 
 def _viewer() -> str:
-    ip = getattr(st.context, "ip_address", None)
-    if ip:
-        return ip
+    """Rate-limit key: the browser session. Behind Streamlit Cloud's proxy the client IP may be
+    shared by every viewer, which would make one bucket for everyone."""
     st.session_state.setdefault("viewer", str(uuid.uuid4()))
     return st.session_state["viewer"]
 
@@ -88,7 +87,10 @@ def show_answer(res: agent.Result) -> None:
     cfg = agent.PROVIDERS.get(res.provider or "", {})
     model = cfg.get("model", "")
     labels = {"cache": "saved answer", "saved_fallback": "saved answer (live answers paused)",
-              "live": f"live answer · {who} {model}".strip()}  # fmt: skip
+              "live": f"live answer · {who} {model}".strip(), "refusal": "fixed refusal",
+              "rate_limited": "not answered (question limit)",
+              "unavailable": "live answers paused", "rejected": "not answered",
+              "step_limit": f"live answer · {who} (step limit)"}  # fmt: skip
     label = labels.get(res.source, res.source)
     st.markdown(res.text)
     st.caption(f"Source: {label}" + (f" · cites {len(res.cited_frames)} frame(s)"
@@ -309,9 +311,13 @@ def patrol_tab() -> None:
                "`python -m perimeter_watch.live`, using only past context. Extraction comes "
                "from the cache: no model is called.")  # fmt: skip
     c1, c2, c3, c4 = st.columns([1, 1, 1, 2])
+
+    def toggle_play() -> None:  # runs before the rerun, so the label is right immediately
+        st.session_state["patrol_playing"] = not st.session_state.get("patrol_playing", False)
+
     playing = st.session_state.get("patrol_playing", False)
-    if c1.button("⏸ Pause" if playing else "▶ Play", key="patrol-play", use_container_width=True):
-        st.session_state["patrol_playing"] = playing = not playing
+    c1.button("⏸ Pause" if playing else "▶ Play", key="patrol-play", on_click=toggle_play,
+              use_container_width=True)  # fmt: skip
     step = c2.button("⏭ Step", key="patrol-step", use_container_width=True)
     if c3.button("⟲ Restart", key="patrol-restart", use_container_width=True):
         s.reset()

@@ -83,6 +83,7 @@ def test_live_patrol_fog_frame_label(app):
 def test_live_patrol_play_advances_and_pause_stops(app):
     app.button(key="patrol-play").click().run(timeout=60)
     assert not app.exception
+    assert app.button(key="patrol-play").label == "⏸ Pause"  # right on the same run
     seen = app.session_state["patrol"].frames_seen
     assert seen >= 1  # the fragment advanced on this run
     app.button(key="patrol-play").click().run(timeout=60)  # pause
@@ -97,3 +98,17 @@ def test_live_patrol_step_twice(app):
     app.button(key="patrol-step").click().run(timeout=60)
     assert not app.exception
     assert any("Frame 2 " in m.value for m in app.markdown)
+
+
+def test_rate_limit_is_per_session(app):
+    # Each AppTest is its own session; the limiter must not key on a shared IP.
+    first = app.session_state["viewer"] if "viewer" in app.session_state else None
+    from streamlit.testing.v1 import AppTest
+
+    other = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    other.text_input[0].set_value("anything new?")
+    other.button[-1].click().run(timeout=60)
+    app.text_input[0].set_value("anything new?")
+    app.button[-1].click().run(timeout=60)
+    assert app.session_state["viewer"] != other.session_state["viewer"]
+    assert first in (None, app.session_state["viewer"])
