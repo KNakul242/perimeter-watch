@@ -125,3 +125,47 @@ def test_clip_times_show_seconds():
     conn = store.connect_readonly(startup.run(REAL).db_path)
     banner = queries.alert_summary(conn)[0]
     assert "14:00–14:00:18" in banner or "14:00–14:00:1" in banner
+
+
+def test_no_state_crosses_scenarios_in_either_direction(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+
+    def fake(conn, q, **kw):
+        return agent.Result(f"answer to {q} [frame 3]", [3], source="live", provider="cerebras")
+
+    at = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    # patch after the first run: the app's stale-module guard (I-023) re-imports the package
+    monkeypatch.setattr(sys.modules["perimeter_watch.agent"], "answer", fake)
+    at.button(key="patrol-step").click().run(timeout=60)  # text patrol frame 1
+    text_frame_1 = "From above, the main gate looks empty"
+    at.sidebar.selectbox(key="scenario").set_value("real_clip").run(timeout=60)
+    assert not any(text_frame_1 in m.value for m in at.markdown)  # no text patrol state
+    at.text_input(key="real_clip::ask-input").set_value("what is in the clip?")
+    next(b for b in at.button if b.label == "Ask").click().run(timeout=60)
+    assert any("answer to what is in the clip?" in m.value for m in at.markdown)
+    at.sidebar.selectbox(key="scenario").set_value("default").run(timeout=60)
+    assert not at.exception
+    assert not any("answer to what is in the clip?" in m.value for m in at.markdown)
+
+
+def test_past_midnight_only_when_dates_differ():
+    at = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    assert any("past midnight" in c.value for c in at.caption)  # text patrol crosses midnight
+    at.sidebar.selectbox(key="scenario").set_value("real_clip").run(timeout=60)
+    assert not any("past midnight" in c.value for c in at.caption)
+
+
+def test_one_tab_error_does_not_blank_the_others(monkeypatch):
+    # A failure inside Frames must stay in Frames: Log and About still render.
+    from perimeter_watch import tools
+
+    def boom(*a, **k):
+        raise RuntimeError("simulated tab failure")
+
+    monkeypatch.setattr(tools, "search_frames", boom)
+    at = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    assert not at.exception  # contained, not a page-level traceback
+    assert any("This tab hit an error (RuntimeError)" in e.value for e in at.error)
+    assert any("brief's log format" in c.value for c in at.caption)  # Log tab rendered
+    assert any("How it works" in m.value for m in at.markdown)  # About tab rendered

@@ -286,7 +286,7 @@ def ask_tab() -> None:
         if cols[i % 2].button(q, key=f"sq-{i}", use_container_width=True):
             st.session_state[sk("asked")] = q
     with st.form("ask", clear_on_submit=False):
-        q = st.text_input("Your question", max_chars=agent.MAX_INPUT_CHARS,
+        q = st.text_input("Your question", max_chars=agent.MAX_INPUT_CHARS, key=sk("ask-input"),
                           placeholder="e.g. How often did the F150 come in today?")  # fmt: skip
         if st.form_submit_button("Ask") and q.strip():
             st.session_state[sk("asked")] = q.strip()
@@ -340,10 +340,16 @@ def _frames_table(frames: list[dict], conn) -> None:
            {"image": st.column_config.ImageColumn("frame image")} if thumbs else None))  # fmt: skip
 
 
+def _midnight(conn) -> str:
+    """Say "past midnight" only when the patrol's dates actually differ."""
+    lo, hi = conn.execute("SELECT min(ts), max(ts) FROM frames").fetchone()
+    return ", past midnight" if lo[:10] != hi[:10] else ""
+
+
 def frames_tab(conn) -> None:
     lo, hi = tools.patrol_window(conn)
     st.caption("All filters apply together. Times are HH:MM on the patrol clock "
-               f"(this patrol: {lo} to {hi}, past midnight).")  # fmt: skip
+               f"(this patrol: {lo} to {hi}{_midnight(conn)}).")  # fmt: skip
     a, b, c, d = st.columns(4)
     start = a.text_input("From", lo)
     end = b.text_input("To", hi)
@@ -354,7 +360,7 @@ def frames_tab(conn) -> None:
     try:
         out = tools.search_frames(conn, start, end, term, None if zone == "any" else zone)
     except ValueError as e:
-        st.warning("Use HH:MM for times, e.g. 23:55 (the patrol runs past midnight).")
+        st.warning(f"Use HH:MM for times, e.g. 23:55{_midnight(conn)}.")
         log.info("bad time window %r–%r: %s", start, end, e)
         return
     applied = [
@@ -517,6 +523,18 @@ def patrol_tab() -> None:
     live_view()
 
 
+def _isolated(body, *args) -> None:
+    """Run one tab's body so its error stays in that tab (I-027). Streamlit's own control-flow
+    exceptions (rerun, stop) are re-raised, never swallowed."""
+    try:
+        body(*args)
+    except Exception as e:  # noqa: BLE001 - shown in the tab, logged with the traceback
+        if type(e).__module__.startswith("streamlit"):
+            raise
+        log.exception("tab %s failed", body.__name__)
+        st.error(f"This tab hit an error ({type(e).__name__}); the other tabs are unaffected.")
+
+
 def main() -> None:
     rt, conn = _runtime(BUILD, SC_NAME), _conn(BUILD, SC_NAME)
     st.title("Perimeter Watch")
@@ -536,18 +554,11 @@ def main() -> None:
     m[3].metric("Warning", counts.get("warning", 0))
     m[4].metric("Info / review", counts.get("info", 0) + counts.get("review", 0))
     tabs = st.tabs(["Alerts", "Live patrol", "Ask", "Frames", "Log", "About"])
-    with tabs[0]:
-        alerts_tab(conn)
-    with tabs[1]:
-        patrol_tab()
-    with tabs[2]:
-        ask_tab()
-    with tabs[3]:
-        frames_tab(conn)
-    with tabs[4]:
-        log_tab(conn)
-    with tabs[5]:
-        about_tab(rt)
+    bodies = [(alerts_tab, (conn,)), (patrol_tab, ()), (ask_tab, ()), (frames_tab, (conn,)),
+              (log_tab, (conn,)), (about_tab, (rt,))]  # fmt: skip
+    for tab, (body, args) in zip(tabs, bodies, strict=True):
+        with tab:
+            _isolated(body, *args)
 
 
 main()

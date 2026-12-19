@@ -203,6 +203,23 @@ def main(url: str) -> int:
                   "Traceback" not in txt and "TypeError" not in txt, txt[:100])  # fmt: skip
         no_exception(f, "real clip")
         check("real clip: no raw code", "DeltaGenerator" not in page.content())
+
+        # Reverse direction: ask on the real clip, switch back to text, open every tab.
+        goto_tab(f, page, "Ask")
+        f.get_by_label("Your question").fill("What vehicles are visible in the clip?")
+        f.get_by_role("button", name="Ask", exact=True).click()
+        wait_for(f, page, "Source:", 60)
+        f.get_by_label("Scenario").click()
+        f.get_by_role("option", name="Patrol day (text)").click()
+        wait_idle(page, f)
+        for tab in ("Alerts", "Live patrol", "Ask", "Frames", "Log", "About"):
+            txt = goto_tab(f, page, tab)
+            check(f"text after asking on real clip: {tab} has no Traceback",
+                  "Traceback" not in txt and "TypeError" not in txt, txt[:100])  # fmt: skip
+        txt = goto_tab(f, page, "Ask")
+        check("text after real clip: no real-clip answer carried over",
+              "What vehicles are visible in the clip?" not in txt)  # fmt: skip
+        no_exception(f, "text after real clip")
         check("no browser errors", not errors, "; ".join(errors[:3]))
         browser.close()
     print(f"\n{len(failures)} failed: {failures}" if failures else "\nALL PASS")
