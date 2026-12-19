@@ -1,0 +1,77 @@
+"""Two scenarios (D73): the text patrol (default, unchanged) and a real video clip. They must
+never mix caches or databases, and the real clip must load with no model call."""
+
+import sys
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from conftest import REPO_ROOT
+from perimeter_watch import agent, extract, paths, startup, store
+
+REAL = paths.real_clip()
+pytestmark = pytest.mark.skipif(not REAL.frames.exists(), reason="real clip data not generated")
+
+
+@pytest.fixture(autouse=True)
+def no_llm(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("no model may be called")
+
+    monkeypatch.setattr(extract, "ollama_client", boom)
+    monkeypatch.setattr(agent, "groq_client", boom)
+
+
+def test_default_scenario_still_gives_the_shipped_alerts():
+    conn = store.connect_readonly(startup.run().db_path)
+    rules = [r[0] for r in conn.execute("SELECT rule FROM alerts")]
+    assert len(rules) == 9 and "s3_obstruction" not in rules
+
+
+def test_scenarios_never_share_paths_or_build_ids():
+    d, r = paths.default_scenario(), REAL
+    assert len({d.db_path, r.db_path}) == 2 and len({d.extraction_cache, r.extraction_cache}) == 2
+    assert d.input_dir != r.input_dir
+    assert startup.scenario_build_id(d) != startup.scenario_build_id(r)
+    assert startup.scenario_build_id(d) == startup.build_id()  # default key unchanged
+
+
+def test_real_clip_loads_from_its_own_data_with_no_model_call():
+    rt = startup.run(REAL)
+    conn = store.connect_readonly(rt.db_path)
+    n = conn.execute("SELECT count(*) FROM frames").fetchone()[0]
+    # 2 frames failed extraction (empty object span, rejected by the validator): no observations
+    assert n == 19 and rt.counts["cache_misses"] == 2
+    assert conn.execute("SELECT count(*) FROM frame_extractions").fetchone()[0] == 17
+    default = store.connect_readonly(startup.run().db_path)
+    assert default.execute("SELECT count(*) FROM frames").fetchone()[0] == 131  # untouched
+
+
+def test_real_clip_startup_reads_only_its_own_inputs():
+    opened = []
+
+    def hook(event, args):
+        if event == "open" and args and isinstance(args[0], (str, Path)):
+            opened.append(Path(args[0]).resolve())
+
+    sys.addaudithook(hook)
+    startup.run(REAL)
+    repo = [p for p in opened if p.is_relative_to(REPO_ROOT)]
+    allowed = [REAL.input_dir, paths.ARTIFACTS_DIR, REPO_ROOT / "src", REPO_ROOT / ".venv"]
+    assert repo and all(any(p.is_relative_to(a) for a in allowed) for p in repo)
+
+
+def test_app_switches_scenarios_without_mixing(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("CEREBRAS_API_KEY", raising=False)
+    at = AppTest.from_file(str(REPO_ROOT / "streamlit_app.py")).run(timeout=60)
+    assert "Patrol 11:00–01:00" in at.info[0].value
+    at.sidebar.selectbox(key="scenario").set_value("real_clip").run(timeout=60)
+    assert not at.exception
+    assert "Patrol 14:00" in at.info[0].value
+    assert not any(b.key and b.key.startswith("sq-") for b in at.button)  # no default answers
+    assert any("no ground truth, no scores" in m.value for m in at.markdown)
+    at.sidebar.selectbox(key="scenario").set_value("default").run(timeout=60)
+    recs = [m.value for m in at.markdown if m.value.startswith("**Recommended:**")]
+    assert len(recs) == 9
