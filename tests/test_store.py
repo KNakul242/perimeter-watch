@@ -8,7 +8,7 @@ from perimeter_watch import store
 
 EXPECTED = {
     "telemetry", "frames", "observations", "entities", "events",
-    "event_observations", "alerts", "alert_evidence",
+    "event_observations", "alerts", "alert_evidence", "frame_extractions",
 }  # fmt: skip
 
 
